@@ -1,0 +1,257 @@
+system	rom	title	rom_sha256	baseline_status	baseline_evidence	merged_status	status_source	matched_sd_paths
+pgm	ddp2	怒首领蜂 II：蜂暴	2d9cc785543422ff66a3554aded2691d71e6364781c48f614704a6c63bcfaa55	playable	physical_wii_pass	playable	baseline	
+pgm	ddp2100	怒首领蜂 II：蜂暴	073be40dc9da4b1332fbcd9bd735af01fd3c535e9293844204f25d9f47754d57	pending	pending	pending	baseline	
+pgm	ddp2100c	怒首领蜂 - 蜂暴	81c3f890a8b2b632890edca903543e705116de7f78003c8f715e43f9826b8efa	pending	pending	pending	baseline	
+pgm	ddp2100hk	DoDonPachi II - 蜂暴	3295907041ae2568e1917c13ca0bd44e8742dbe3837cfbf64e4a3e5f34123fe6	pending	pending	pending	baseline	
+pgm	ddp2100j	DoDonPachi II - 怒首領蜂	04f4d0566eabb1a5cc4e322f0a8790d3547c71ea4d7e090160ab7aa1c9c7ffc5	pending	pending	pending	baseline	
+pgm	ddp2100k	怒首领蜂 II：蜂暴	bb35fbe1885748698d74da4c76739c950d7f178ba38da3e03339ce9731b20a6f	pending	pending	pending	baseline	
+pgm	ddp2100t	怒首領蜂 - 蜂暴	51e73bde8e3f8b3d7eba8a87cbf734811455fc0b57e62e61d7500b45fd70be5d	pending	pending	pending	baseline	
+pgm	ddp2101	怒首领蜂 II：蜂暴	a804a7ddfbf378b295af701f22b748c3667454d875ce53f258ed48dafe597582	pending	pending	pending	baseline	
+pgm	ddp2101c	怒首领蜂 - 蜂暴	3c6a897f26ad98a0bac8a3aa06757836649312c21c48fb0a569699c2fa4066a8	pending	pending	pending	baseline	
+pgm	ddp2101hk	DoDonPachi II - 蜂暴	8b7af7ed6f8d5af614cee82948af806ed9a164ff382e02962ac795a2e7af3a24	pending	pending	pending	baseline	
+pgm	ddp2101j	DoDonPachi II - 怒首領蜂	bfd98acc86a5f7c410a0af9d6f5cdcff8734bc6a5354100088ac8df04dd368fb	pending	pending	pending	baseline	
+pgm	ddp2101k	怒首领蜂 II：蜂暴	4a7810471726e4d7f9fb2266d9ef4c6d8ae32849e7cf1febd5ab1203617d315a	pending	pending	pending	baseline	
+pgm	ddp2101t	怒首領蜂 - 蜂暴	7fc1e87d2d8a7392157cb17dbd0ebcc82636b6f61dc74f3733f895388d65b469	pending	pending	pending	baseline	
+pgm	ddp2c	怒首领蜂 - 蜂暴	98d4c86cc3e427874981b14916cc59c3bdc978118ea29825ed2f07a6b9f131b8	pending	pending	pending	baseline	
+pgm	ddp2hk	DoDonPachi II - 蜂暴	8b1576478dd9a8653af79735ed715398aaf1948c5c136696d616d6c2b8ca8d98	pending	pending	pending	baseline	
+pgm	ddp2j	DoDonPachi II - 怒首領蜂	6d5e0e590152b72161760d9ea5dae0abd8b3485f8292bc96809c3d2ae96e511a	pending	pending	pending	baseline	
+pgm	ddp2k	怒首领蜂 II：蜂暴	bc8aae8f3e95b009de410ab4aacba35a4cbc0f301302e8b30dc1fa1143887de2	pending	pending	pending	baseline	
+pgm	ddp2t	怒首領蜂 - 蜂暴	24c3ba10dca27f372f72bc6294b1471b0816fe884da83b26916388bd88e59cf7	pending	pending	pending	baseline	
+pgm	ddp3	怒首领蜂 III	6515416985c2fec190391083a14fd5ac9f55d426e71d71302b9b14de342c77cd	pending	dolphin_only_pass	playable	sd_manual_exact_match	pgm_batch_test/ddp3.zip
+pgm	ddpdoj	ddpdoj		pending	pending	pending	baseline	
+pgm	ddpdoja	怒首領蜂 大往生	bf80367a40171f51d265ec3e096ef955e7cac6bbcc2b8b5ce0da9801ceb208a5	pending	dolphin_only_pass	playable	sd_manual_exact_match	pgm_batch_test/ddpdoja.zip
+pgm	ddpdojb	怒首領蜂 大往生	ff859878d8e40ff200ed8ed7f3fcfc32d3705a49a7da8f3bd578fb7f89826f57	pending	dolphin_only_pass	pending	baseline	
+pgm	ddpdojblk	怒首领蜂III	bf4e3e8c51b0aa5a567711e00204cce1354da0fa8ca2808f9a61b459741d069c	pending	dolphin_only_pass	pending	baseline	
+pgm	ddpdojblka	怒首領蜂 大往生 Black Label	3e96eb8f7eddbc988310a1f84d3c6b75a2e9bd6581286607141806f36dcbef27	pending	dolphin_only_pass	pending	baseline	
+pgm	ddpdojblkb	怒首領蜂 大往生 Black Label	1b20fb7ee9fc56c0025f2655630477c96191abe89d4101359b1706a2033bed79	pending	dolphin_only_pass	pending	baseline	
+pgm	ddpdojblkbl	怒首領蜂 大往生 Black Label	c90601bedcd1e94a4e5013c7ecdc96cc372d36f642240cc0f87337d872aa66f0	pending	pending	pending	baseline	
+pgm	ddpdojp	怒首領蜂 大往生	88bac04bc4c983cd4801aea008c6989a080d9ad46cc26c187b195358f2348a21	pending	dolphin_only_pass	pending	baseline	
+pgm	dmnfrnt	魔域战线	f2ae63faf20f16d49b46b7eab43e4ec390e49353270f3055ea32294bcece68d4	problem	batch_allocation_failure	problem	baseline	
+pgm	dmnfrnt102	魔域战线	bbef6f79e68b0e824bb68b836e2b2c0180420478841bbb280adb12b02c52d80a	problem	batch_allocation_failure	problem	baseline	
+pgm	dmnfrnt103	魔域战线	b1d1033ca5cbbe2718e720b9a18b47e4a5ed0af0119ace376c0b7d95eb727edb	problem	batch_allocation_failure	problem	baseline	
+pgm	dmnfrntpcb	魔域战线	639450703c5aa1f8173ca13f1e610d35d4b1f0bc21521e2e9f0fdbe2e7a18300	problem	batch_allocation_failure	problem	baseline	
+pgm	dmnfrntpcba	魔域战线	b7efcfd68f13dbaa464baaa96f11b78f9d7352701b8518bc1f6f486331059e78	problem	batch_allocation_failure	problem	baseline	
+pgm	drgw2	中国龙 II	afa7bfca0e62cb75f9077164fe10b19397cc2bcc0e79c7bb118cae107ea6a743	pending	dolphin_only_pass	playable	sd_manual_exact_match	pgm_batch_test/drgw2.zip
+pgm	drgw2100c	中國龍Ⅱ	9206b06366955004be1a06987efd60ea81725f669ef126e80a7da7789eb8d8c5	pending	dolphin_only_pass	pending	baseline	
+pgm	drgw2100hk	東方之珠Ⅱ	e286c910077ae5cd47e66e0f2f3cfedb5182ab40f36d49ed47033af078fc9ce4	pending	dolphin_only_pass	pending	baseline	
+pgm	drgw2100j	中國龍Ⅱ	dabe38277e954ec45466f41058a0cea316f6490948a543dbb95b2651fa1b6794	pending	dolphin_only_pass	pending	baseline	
+pgm	drgw2100x	中国龙 II	63012d00ad2e155f9a46da71975c60d1b2dc93925184b79292505873364d6aff	pending	dolphin_only_pass	pending	baseline	
+pgm	drgw2101c	中國龍Ⅱ	5e07ddd87b2bc92d494c150136baad5bb65d3a9666c800983ead64ebee97326b	pending	dolphin_only_pass	pending	baseline	
+pgm	drgw2101j	中國龍Ⅱ	550d11d5cd99a05ee626555ad62ea9ad6aa3fb57746bedfaa7562b38ecd6eb49	pending	dolphin_only_pass	pending	baseline	
+pgm	drgw3	中国龙3	e2d6766dc205b6a99a94d8d5a052a13baa053a41eeafe9a4de34093e87f0845a	pending	dolphin_only_pass	pending	baseline	
+pgm	drgw3100	中国龙3	9b6737b777f0bd5dc4301802e07d533babfe436f0c137505084fb7b51a886563	pending	pending	pending	baseline	
+pgm	drgw3103	中国龙3	26db91bc041ed96a2528505c2fe311fb482f1d6710cb132d48902f128b4c47d4	pending	dolphin_only_pass	pending	baseline	
+pgm	drgw3105	中國龍 3	86a1910342e8e7f14b792777f1bdceb8e6e6de223a2a29ee94240b0b8defb214	pending	dolphin_only_pass	pending	baseline	
+pgm	dw2001	中國龍 2001	2349a2087e60bffc8996a60077175764f349407d99580f738772ae6a7f8c0a38	pending	dolphin_only_pass	pending	baseline	
+pgm	dwex	中國龍 3 EX	d9e9fcd51d50d52a190ab73c58fdcb4b1fafa6d2456b54400220e112fd668a89	pending	dolphin_only_pass	pending	baseline	
+pgm	dwex101cn	中國龍 3 EX	4586671c8e92bb5948b7b18535d3efe10d7669b8d7d7e0ebdd51faa680dd8f35	pending	dolphin_only_pass	pending	baseline	
+pgm	dwpc	Zhongguo Long Pretty Chance [Dragon World Pretty Chance] (V110 03/19/02 11:13:16, China)	7bed1f51870c60dd4cde91c655a8d6c81625c80d2dee5d238b3c37274ff977a7	pending	pending	pending	baseline	
+pgm	dwpc101j	dwpc101j		pending	pending	pending	baseline	
+pgm	espgal	长空超翼神	86af89dc64b68a001a0c06b47bb3337d5729e3c0d9efe7badfea34d573c7f7ed	pending	dolphin_only_pass	pending	baseline	
+pgm	espgalbl	长空超翼神	60db636aa508b549037a63e9fe7e729f6bba516551a6b62786c52475422d42d2	pending	dolphin_only_pass	pending	baseline	
+pgm	happy6	欢乐六合一	7ea9ee84da688f1e3c9c3f65afc6e4072d0fdb0d88b161772ac8e525013a1ddb	problem	batch_allocation_failure	problem	baseline	
+pgm	happy6100cn	欢乐六合一		pending	pending	pending	baseline	
+pgm	happy6100hk	欢乐六合一		pending	pending	pending	baseline	
+pgm	happy6101	欢乐六合一		pending	pending	pending	baseline	
+pgm	ket	绊地狱	9e14bd768023ad2c6dcc19417fb6ed0dbc0bab94e2e3077cbd2ed474d4fd9c01	pending	dolphin_only_pass	pending	baseline	
+pgm	ket1	绊地狱	5d439f8bbee2aad5688816b47be3cc337ec4ecf97f4bde90da8b66f6eb7b5509	pending	dolphin_only_pass	pending	baseline	
+pgm	keta	绊地狱	033537aa351a73675d25fc9417eba7e57be641b33672dd865501ab81fe5bc8df	pending	dolphin_only_pass	pending	baseline	
+pgm	ketarr	绊地狱	d17c1ba2df836120eacf0fe7c6273053794cf2b1899a0cccadf6f08428e9b78f	pending	dolphin_only_pass	pending	baseline	
+pgm	ketarr10	绊地狱	76848d20563ed16aed29dab76b61f4334f30019bb23133bd9c069f3f375e5c4b	pending	dolphin_only_pass	pending	baseline	
+pgm	ketarr15	绊地狱	73bd8b3ab42a9413bc0961513cc24c2422ddc4816046bd471cf274e6a9a10908	pending	dolphin_only_pass	pending	baseline	
+pgm	ketarr151	绊地狱	f61073cc253b7993086f4e8bd2e00548238e7cf766f50b00cf85cf7151c49a4a	pending	dolphin_only_pass	pending	baseline	
+pgm	ketarrb	ketarrb		pending	pending	pending	baseline	
+pgm	ketarrf	绊地狱	1f0cf185ce35db309b1feb47855a15f21e02201c288775a9f771b4f183f43ae7	pending	dolphin_only_pass	pending	baseline	
+pgm	ketarrs15	绊地狱	4db835c804e83d6ad95da47ee76c5e155f4499b05f1e8253ba76a29a02b001fa	pending	dolphin_only_pass	pending	baseline	
+pgm	ketarrs151	绊地狱	947bd5b5a84be99179a010def2ec3bf935f5cab9847e08fda9026da0739715fd	pending	dolphin_only_pass	pending	baseline	
+pgm	ketb	绊地狱	b32754e5b52bab52f416f665dbc470c1d2b7eb25ca8ac961ba4f23bdfff28cfc	pending	dolphin_only_pass	pending	baseline	
+pgm	ketbl	绊地狱	f46054ddae9f01f431f8e8fe8b8e33306a15035e2e49305ba386f1ab15c76eb9	pending	dolphin_only_pass	pending	baseline	
+pgm	ketikd	ketikd		pending	pending	pending	baseline	
+pgm	ketmatsuri	绊地狱	cd5e82f785a1a1c8f4ba7d81dfb872024ddcf5fda8bebd873e389cffe7d79ac8	pending	dolphin_only_pass	pending	baseline	
+pgm	ketse	ketse		pending	pending	pending	baseline	
+pgm	killbld	傲剑狂刀	f081e2d92d6dbd3b29cef75042982d54aef992e42af3807a1d0cac8bde57c730	playable	physical_wii_pass	playable	baseline	
+pgm	killbld100	傲剑狂刀	c41d390fc7109ffbad75ab140d1c019a24f098b7b83a3552af1095de78555263	pending	dolphin_only_pass	problem	sd_manual_exact_match	pgm_batch_test/killbld100.zip
+pgm	killbld104	傲剑狂刀	37ae7e32e50269992f960d938914edd3e9adc3cf056b87289e6fdcad293cbec2	pending	dolphin_only_pass	problem	sd_manual_exact_match	pgm_batch_test/killbld104.zip
+pgm	killbld106	傲剑狂刀	4e27d4e7333077a5132a3fbc1dbf7510b13f67b9c227ddd2c6e31fe619ab8bf2	pending	dolphin_only_pass	problem	sd_manual_exact_match	pgm_batch_test/killbld106.zip
+pgm	killbld109	傲剑狂刀	8ee66175ae2d00dc9a65ceead2ae651abc4d763904ca933cf65ddf65b4b1e87e	pending	dolphin_only_pass	problem	sd_manual_exact_match	pgm_batch_test/killbld109.zip
+pgm	killbldjq	傲劍狂刀 - 無限氣 (Hack)	cae3257f3c1769c2d3f2c91f9ff4723fa6dbfe30f5560ce5cff96a25b4cd2045	pending	dolphin_only_pass	problem	sd_manual_exact_match	pgm_batch_test/killbldjq.zip
+pgm	killbldp	傲剑狂刀 加强版	a3f56bc6ad11b2f04250290e12f05f392571031076361094f1ced6bde71bfa80	pending	dolphin_only_pass	playable	sd_manual_exact_match	pgm_batch_test/killbldp.zip
+pgm	killbldqy	傲劍狂刀 - 群英 (Hack)	17471b9cebe2e8d36edc84d76f1ccf44bd8a09363fb57bc4cd8bc56e9ab274f7	pending	dolphin_only_pass	problem	sd_manual_exact_match	pgm_batch_test/killbldqy.zip
+pgm	kov	三国战纪	6454bc0716f762f2aac1e4d1fe6cee494cbada42e9ca10cf17105c8dda2be4fc	playable	physical_wii_pass	playable	baseline	
+pgm	kov111	三国战纪		pending	pending	pending	baseline	
+pgm	kov114	三国战纪		pending	pending	pending	baseline	
+pgm	kov115	三国战纪		pending	pending	pending	baseline	
+pgm	kov2	三国战记2	2b2c5e275182ea4984ae857dbe3daf630614ebebbbac23f34713672ae1bc7c20	problem	batch_allocation_failure	problem	baseline	
+pgm	kov2100	三國戰紀 2	280b4a0cc1ff04eff4597773f31fa3dafb2e0e2ed92d779a7353cf7cc9cff7ee	problem	batch_allocation_failure	problem	baseline	
+pgm	kov2101	三國戰紀 2	ae5cd0b79b3b73ba729adf54c9e688595ea9db46dcf4b9d9d28a661a2dcaecdc	problem	batch_allocation_failure	problem	baseline	
+pgm	kov2102	三國戰紀 2	0d8e204bd967315f9d397ec7940057e144be074e1ccf7183fd8a182680fe5974	problem	batch_allocation_failure	problem	baseline	
+pgm	kov21022	三國戰紀 2	bd39201c0e296a394e0fcb13fbf89d33e5cb6d9fd808ec4cc84027160ee2ec56	problem	batch_allocation_failure	problem	baseline	
+pgm	kov2103	三國戰紀 2	66154375a873ed43dbcefb6d67787a8f84a544601044e450aedfd857bc3b340c	problem	batch_allocation_failure	problem	baseline	
+pgm	kov2104	三國戰紀 2	45740dfa519895a52b8b215cadf8e4b28cf20be6d297f90cb2f71e3626cd055b	problem	batch_allocation_failure	problem	baseline	
+pgm	kov2106	三國戰紀 2	22124d139fbf92eff5549974df4a8d32c664e5159ca8f1758a7c8230f96aab3d	problem	batch_allocation_failure	problem	baseline	
+pgm	kov2dzxx	三國戰紀 2 - 鬥轉星旋 (Hack, ver.110)	fc55cd6568f812f45feba951ffdaf1d05d5e8df4e32e9ffe167d8397ede47369	problem	batch_allocation_failure	problem	baseline	
+pgm	kov2p	三国战纪2-群雄争霸	fa34658376bc36b200b9882a530aac730ed5d56075fc09d0cfc2216cca860160	problem	batch_allocation_failure	problem	baseline	
+pgm	kov2p200	三國戰紀 2 - 群雄争霸	9ee6d729bc7ed675968ecb931a72882066438810393304baac3fe3f6ad158049	problem	batch_allocation_failure	problem	baseline	
+pgm	kov2p202	三國戰紀 2 - 群雄争霸	d1addfcacc877b6d992e72f7b94112e3e605dc3201fc9cf5850cade8dcee1188	problem	batch_allocation_failure	problem	baseline	
+pgm	kov2p203	三國戰紀 2 - 群雄争霸	82a5bddf0426d3e8c51741b2bd23c4e376763cb3e2cd01f4c754ed554e4d34c2	problem	batch_allocation_failure	problem	baseline	
+pgm	kov2p204	三國戰紀 2 - 群雄争霸	e567afbd269e9f5f25cf35e4038fc0323c68c6c6d45eda27b7fb78d80eccd03f	problem	batch_allocation_failure	problem	baseline	
+pgm	kov2pemp	三国战纪2-群雄争霸	865c38745ddb9dea55b91214ee6b9e70557e7b5314e798bda5c0bf9eea49b494	problem	batch_allocation_failure	problem	baseline	
+pgm	kov2pfwll	三國戰紀 2 - 凤舞龙吟	145e5e561804b8b86be362ce98cfd7439edde089f2406e842e03bf79562efd83	problem	batch_allocation_failure	problem	baseline	
+pgm	kov2pfwlys	三國戰紀 2 - 凤舞龙吟	71d8b2da47403e830e8ce552fdd51f9954b97175922f47685b14d9977cd27b2a	problem	batch_allocation_failure	problem	baseline	
+pgm	kov2pshjz	三国战纪 2 Plus - 霜寒九州	cddcd6dcea5901c75ab22e67df8bec67b04c15c384a98ec8b1e08abee18c3979	problem	batch_allocation_failure	problem	baseline	
+pgm	kov2pshpd	亂世英雄 2 - 邪鳳天熾 (修改版)	5b1077aa81a811af206aa2e1a0f99adfb05eadf31b077d5be3756b9250c7065f	problem	batch_allocation_failure	problem	baseline	
+pgm	kovassg203	kovassg203		pending	pending	pending	baseline	
+pgm	kovassge	傲世三国 (bootleg of Knights of Valour Super Heroes Plus, V202CN, encrypted)	e28e63dde199114560025abd443351c4aa38bd08e2899783e92f74fe508fe04e	problem	batch_allocation_failure	problem	baseline	
+pgm	kovassgn	傲世三国 (bootleg of Knights of Valour Super Heroes Plus, V202CN, encrypted, newer)	d3b629685147898a99a2f82501cb0c282a692924268c2caa417b7e72a8fd5eac	problem	batch_allocation_failure	problem	baseline	
+pgm	kovassgp	kovassgp		pending	pending	pending	baseline	
+pgm	kovassgplus	kovassgplus		pending	pending	pending	baseline	
+pgm	kovbl	三国战纪		pending	pending	pending	baseline	
+pgm	kovfyzq4in1	风云四合一 (multi-game cart, bootleg of Knights of Valour Super Heroes, V100CN, V200CN)	01cee4391e34cab6f7842d2fda2441239a2eac1c2d762c0f8d86866ae383a044	problem	batch_allocation_failure	problem	baseline	
+pgm	kovgsyx	kovgsyx		pending	pending	pending	baseline	
+pgm	kovlsjb	kovlsjb		pending	pending	pending	baseline	
+pgm	kovlsjba	kovlsjba		pending	pending	pending	baseline	
+pgm	kovlsqh	乱世拳皇 (bootleg of Knights of Valour Super Heroes Plus, V200CN)		pending	pending	pending	baseline	
+pgm	kovlsqh2	kovlsqh2		pending	pending	pending	baseline	
+pgm	kovlsqh2p	kovlsqh2p		pending	pending	pending	baseline	
+pgm	kovlsqho	乱世拳皇 特别版 (bootleg of Knights of Valour Super Heroes Plus, V112CN)		pending	pending	pending	baseline	
+pgm	kovlsqhp	kovlsqhp		pending	pending	pending	baseline	
+pgm	kovlsvsjbs	kovlsvsjbs		pending	pending	pending	baseline	
+pgm	kovlsyx	三国战纪 - 乱世英雄	da8465e39ea6cd9ae2260906ca3123b4000057e9d14d08d8ae4b0323afb3f8f7	problem	batch_allocation_failure	problem	baseline	
+pgm	kovlsyxqszl	乱世英雄 - 求生之路 (三国战纪 - 乱世枭雄 修改版, 版本 500)	d87c14600844b6a77dbe0d8b34676a4144f9d6d7f4cb99dbfa65c6da71083f00	problem	batch_allocation_failure	problem	baseline	
+pgm	kovlsyxqxzl	乱世英雄 - 群雄逐鹿 (三国战纪 - 乱世枭雄 修改版, 版本 500)	04e2876899978ec0122088915eb6b15b6d77d13ee6a0792cb18eda3d651bed5e	problem	batch_allocation_failure	problem	baseline	
+pgm	kovlsyxqxzlp	乱世英雄 - 群雄逐鹿 Plus (三国战纪 - 乱世枭雄 修改版, 版本 500)	0073c8e5b8754ca8179dc6aeb619bbede470d4e66361b458e9809dccaa645ae5	problem	batch_allocation_failure	problem	baseline	
+pgm	kovp12dw	三國戰紀 正宗 2012 - 無雙 (修改版)	e8771ee3085ebc68f6e753b80c692cc878ece1e9683603d75b0461ed683ce232	pending	pending	pending	baseline	
+pgm	kovp12em	三國戰紀 正宗 2012 - 噩夢 (修改版)	bb2acee2a4aa976144b26bc647dfbe3462625ea9d28d88b2c18301317a1f3b6c	pending	pending	pending	baseline	
+pgm	kovphsqj	三國戰紀 - 橫掃千軍 (Hack)	a531939752f661551b34b22d96c0d3880e3dd95bf5d404ee1ff3fbe0fc3e6417	problem	batch_allocation_failure	problem	sd_manual_exact_match	pgm_batch_test/kovphsqj.zip
+pgm	kovplus	三国战纪 正宗 Plus	0338b316e295c1cddd53a64adca9ede6bc8542f4125d6f48fff40aeedf35f548	playable	physical_wii_pass	playable	baseline	
+pgm	kovplus20tx	三国战纪 - 群雄乱舞 2020	f27629294ad3eb18719f16370ddd725c44883c5462bdeb69751da7121edeb028	playable	physical_wii_pass	playable	baseline	
+pgm	kovplusa	三国战纪 正宗 Plus	b7d26d39e824ac13888e9ca75c2740ef5ca5f6b64b8cc10ce7df3082314a161c	pending	pending	pending	baseline	
+pgm	kovplusbl	三国战纪 正宗 Plus	ae0b578fce3cf0db465d382fd8659a08c951bfc625b98407b6c882cc0be4356a	pending	dolphin_only_pass	pending	baseline	
+pgm	kovplusq	三國戰紀 - 群英新傳	4fd677ea1048c9b553c903e57c2010ab63467b5885920cd6c1e43d0bcac70d4a	problem	batch_allocation_failure	problem	baseline	
+pgm	kovptstd	三國戰紀 - 真·吞食天地 (Hack)	d7bfe85fd1051d6041af04068e9373436ff164c01066c70a622ab07b1fa2080e	problem	batch_allocation_failure	problem	baseline	
+pgm	kovpxba	三國戰紀 - 小兵爭霸	ecc6ae10a154d97ee6501073f61350feacd94e70701c6d5ed480f7c11e4a490c	pending	pending	pending	baseline	
+pgm	kovpxbb	三國戰紀 - 小兵爭霸	d02ad851a408a4389846849781671c550910439a53d606531f37251c79c5ea55	pending	pending	pending	baseline	
+pgm	kovqhsgs	三国战 拳皇三特别版 (bootleg of Knights of Valour Super Heroes, V303CN, Nov 21 2008 19:03:49, set 1)	76c8a143021754922ee56818fa37a38838b9a94a1fd7b90a298e89f254db43b0	problem	batch_allocation_failure	problem	baseline	
+pgm	kovqhsgs305	kovqhsgs305		pending	pending	pending	baseline	
+pgm	kovqhsgsa	三国战 拳皇三特别版 (bootleg of Knights of Valour Super Heroes, V303CN, Nov 21 2008 19:03:49, set 2)	8a8b277904934223763acbb165ad0e16c458b67aa3d35c3953a7528ee05fec35	problem	batch_allocation_failure	problem	sd_manual_exact_match	pgm_batch_test/kovqhsgsa.zip
+pgm	kovqhsgsd	三国战 拳皇三特别版 (bootleg of Knights of Valour Super Heroes, V303CN, Nov 21 2008 19:03:49, unencrypted)	610ccc436cd3c53cdbe7f737d7e2008c7b80f247573ee758f5799f1399c4ac16	problem	batch_allocation_failure	problem	sd_manual_exact_match	pgm_batch_test/kovqhsgsd.zip
+pgm	kovqxzbws	群雄争霸 - 风云再起 (无双)		pending	pending	pending	baseline	
+pgm	kovsgqyz	三国群英传 - 正宗 Plus (bootleg of Knights of Valour Plus, set 1)	724e3828f33c3b58be2f30b23b1c0477a6713f78cd1e549eda41525ab9d218ae	problem	batch_allocation_failure	problem	baseline	
+pgm	kovsgqyza	三国群英传 - 正宗 Plus (bootleg of Knights of Valour Plus, set 2)	66d132338b5bec2a86f7839b1bfa5c13b76202d6429b5cfe0215463caf036cb4	problem	batch_allocation_failure	problem	baseline	
+pgm	kovsgqyzb	三国群英传 - 正宗 Plus (bootleg of Knights of Valour Plus, set 3)	9525232fcb5fce5bbd7eab2b84052f90c7d9d775dd9d281b5f427b55c1869e7b	problem	batch_allocation_failure	problem	baseline	
+pgm	kovsgqyzc	三国群英传 - 正宗 Plus (bootleg of Knights of Valour Plus, set 4)	f9f21ba32a2ea6703726b2c522c170deb626a8527cdfaf72c494b03528996088	problem	batch_allocation_failure	problem	baseline	
+pgm	kovsgqyzd	三国群英传 - 正宗 Plus (bootleg of Knights of Valour Plus, set 5)	d4d6c6e220f807c8b3fe77dfaca71cae5ed73cd9e3d40dfd65e59a70cd0a559e	problem	batch_allocation_failure	problem	baseline	
+pgm	kovsh	三国战记-风云再起	9052cb5a215a5d1feedc7296550a36d277adb411dfb3dee1195c9d663c219ced	problem	batch_allocation_failure	problem	baseline	
+pgm	kovsh100	三国战纪 风云再起	a9fae153b26d569807600ca66573b216eed0e78b83a3b3decff11f9cfa6e2cfa	problem	batch_allocation_failure	problem	baseline	
+pgm	kovsh101	三国战纪 风云再起	cfa4f8eb3c54cf685e524fbf8641585fc99564614971130e1a2bc3e3ac3a858b	problem	batch_allocation_failure	problem	baseline	
+pgm	kovsh102	三国战纪 风云再起	8bb6c5db9e4eed59e6a344f3269c971844372d284337140b604445291e7d0e17	problem	batch_allocation_failure	problem	baseline	
+pgm	kovsh103	三国战纪 风云再起	6f77b032dbdf7c6e71fc4e16c859e2edc1badbdecc213d72850beaabec038b60	problem	batch_allocation_failure	problem	baseline	
+pgm	kovshbl	三国战纪	2aa56ee400fc28236c8a70fc9794d176b3d1b2653054c203b6bcbcebe9e66fe8	problem	batch_allocation_failure	problem	baseline	
+pgm	kovshdf	三國戰紀	4e8ab85b010566df7cdf3e4938ec12661246efbecab8ec57a4a72f1fb824c67b	problem	batch_allocation_failure	problem	baseline	
+pgm	kovshmg	三國戰紀	6d2e6b131bd2736983918f8ccfda0bbec4c45fc9aed4ff517d427db892801e97	problem	batch_allocation_failure	problem	baseline	
+pgm	kovshp	三国战纪-乱世枭雄	3706b5c9c6a212e34f48e33b355228617881ee61be6331387e56c3bdf5a76322	problem	batch_allocation_failure	problem	baseline	
+pgm	kovshp100	三国战纪 乱世枭雄	4d85422a22c3028f787d6c0c1c71b60e95d2fab5c575cb13533db3ec3ff56d06	problem	batch_allocation_failure	problem	baseline	
+pgm	kovshp101	三国战纪 乱世枭雄	e4f98d8c1735830f5820ed7dc249114d6967fcb5a8ba9209ce62013f938bdab2	problem	batch_allocation_failure	problem	baseline	
+pgm	kovshpd3dw	三国战纪-乱世枭雄	6d0d574d8b676372b4910b9492cbb1a30d194a46cee7a4a5acd5a1948398695a	problem	batch_allocation_failure	problem	baseline	
+pgm	kovshpqszl	亂世英雄 - 求生之路 (版本 500, 修改版)	fe4ea333f670af50b3259cbe862c8fae6018fc048bdafd03743a2c3ceec4d17b	problem	batch_allocation_failure	problem	baseline	
+pgm	kovshpqszltw	亂世英雄 - 求生之路天王版 (版本 500, 修改版)	ec4731417bbfaf38c7409e047cbe72f66a56b6bbc071d4ca93c43be308ca3d83	problem	batch_allocation_failure	problem	baseline	
+pgm	kovshpzqhl	三国战纪 - 乱世枭雄 (最强火力 2020, 2020-02-06)	8a26ddcb37ecab39211c955f2b58f35eaa03ed64aaeb8f6fd00b836d8e077cb1	problem	batch_allocation_failure	problem	baseline	
+pgm	kovshszl	三國戰紀	3a585b1b0ecbb298ca21846da3af160f71a12cd747378f5356ec99acf340c97e	problem	batch_allocation_failure	problem	baseline	
+pgm	kovshxas	kovshxas		pending	pending	pending	baseline	
+pgm	kovshxsh	三国战记-风云再起	fba496df64265d05a20a0608ac171196f0839a964f4816e41555a0f2fa248f9a	problem	batch_allocation_failure	problem	baseline	
+pgm	kovytzy	三国战纪：一统中原		pending	pending	pending	baseline	
+pgm	kovytzyce	三国战纪 - 一统中原 青版 (2020-A, 修改版)	db1d8997d4779a6db205a95237f35d122e802435e6178064567038aef4826a62	problem	batch_allocation_failure	problem	baseline	
+pgm	kovytzyws	三国战纪 - 一统中原 无双版 (2019-0, 修改版)	8c3aa164c3e937eae2a770e889eefaf98d6de76673f686df9d051598bbd95619	problem	batch_allocation_failure	problem	baseline	
+pgm	kovytzywscw	一统中原 - 无双版		pending	pending	pending	baseline	
+pgm	kovzscs	kovzscs		pending	pending	pending	baseline	
+pgm	marmatcp	marmatcp		pending	pending	pending	baseline	
+pgm	marmatsc	marmatsc		pending	pending	pending	baseline	
+pgm	martmast	形意拳	098f9479a103c4f20c27e00d84fe14dc04fb8c3d033ec486dea99160cba8d528	problem	batch_allocation_failure	problem	baseline	
+pgm	martmast102c	形意拳	33c9ba1fd61c5357cfe07e2be572bbd685db4a75a7690c268f3b359530ab68d2	problem	batch_allocation_failure	problem	baseline	
+pgm	martmast103c	形意拳	a7291f34cc28de06c0cb8a820c7aab37bf688ff23d67ab6538f99907c84a6669	problem	batch_allocation_failure	problem	baseline	
+pgm	martmast104c	形意拳	40abc4e23a81d1c28e257e9b1b03e8f245dfc79558a951bcae88788ac9fd1922	problem	batch_allocation_failure	problem	baseline	
+pgm	olds	西游释厄传SUPER	1e5cf2090658969a2ab8bd95a9257e9ff43ab5648a675856e56e23e02197ac39	pending	dolphin_only_pass	pending	baseline	
+pgm	olds100	西游释厄伝 Super	bbed58a256acdd9db4c53a835154a4a2e7c5fc761a4150911645b40d73bef661	pending	dolphin_only_pass	pending	baseline	
+pgm	olds100a	西游释厄传SUPER	895312933da9ec2381ace5a74a0d4861964cea04b471010bb4d4b4ab81d82e79	problem	batch_allocation_failure	problem	baseline	
+pgm	olds103t	西游释厄伝 Super	fa58485de3361b928602a2d0b295981b83b7b3287c9bdc2c56442dbddc24d822	problem	batch_allocation_failure	problem	baseline	
+pgm	oldsdsgl	西行平妖記 - 大聖歸來 (修改版)	28fc3ad178fe0ad8781c3adfb7123e69c0e069aa47b79d261636e71091444af2	problem	batch_allocation_failure	problem	baseline	
+pgm	oldsmx	西行平妖记 - 梦寻灵山	fcd9021cf64a5ee0a8e9680bcd87a6238ce90efd6529c3d44ced1963e14fcaef	problem	batch_allocation_failure	problem	baseline	
+pgm	oldsplus	西游释厄传-群魔乱舞		pending	pending	pending	baseline	
+pgm	oldsplus203	西游释厄传 群魔乱舞		pending	pending	pending	baseline	
+pgm	oldsplusnr	西游释厄传 新群魔乱舞 (Hack)		pending	pending	pending	baseline	
+pgm	oldsplusok	西游释厄传-群魔乱舞		pending	pending	pending	baseline	
+pgm	orlegend	西游释厄传	cf2dbe3cc1adf4898191fd44e911c6d5cafdc87d8d5ede83a33fe8fc0eda913b	playable	physical_wii_pass	playable	baseline	
+pgm	orlegend105k	orlegend105k		pending	pending	pending	baseline	
+pgm	orlegend105t	orlegend105t		pending	pending	pending	baseline	
+pgm	orlegend111c	orlegend111c		pending	pending	pending	baseline	
+pgm	orlegend111k	orlegend111k		pending	pending	pending	baseline	
+pgm	orlegend111t	orlegend111t		pending	pending	pending	baseline	
+pgm	orlegendc	orlegendc		pending	pending	pending	baseline	
+pgm	orlegendca	orlegendca		pending	pending	pending	baseline	
+pgm	orlegende	orlegende		pending	pending	pending	baseline	
+pgm	orlegendea	orlegendea		pending	pending	pending	baseline	
+pgm	pgemeni	P-GeMeni (060123)	a8e05511fd7746700e32093c2c89334c7ea480e7aa7d0d876680efc217593c95	pending	dolphin_only_pass	pending	baseline	
+pgm	pgm3in1	闪亮三合一	8983a7a68a2bb3dd639385b4ad3fd6f8c01be19d67e6a1f8b2e7ab9ff7d19a0a	problem	batch_allocation_failure	problem	baseline	
+pgm	pgm3in1c100	闪亮三合一	13d9513b4b365693c3787e806e291fd9a68dcb63dc927e794df4295b92cb2c59	problem	batch_allocation_failure	problem	baseline	
+pgm	pgmdemo	Chaos (PGM Demo)	db42c5f6907c947b77fb78c8790a42fbfe98fdbc9d2b59d7d1ed97b8e457c3f8	pending	pending	pending	baseline	
+pgm	pgmfrog	Frog Feast (PGM)	c8341535ce8b119eb3cb6c2cb49592e4112f74f04d09b615bebdd05a2699621a	pending	dolphin_only_pass	problem	sd_manual_exact_match	pgm_batch_test/pgmfrog.zip
+pgm	photoy2k	大家来找碴	f25573d13c816ce46e59f4cd68bad18f23b8469a9d80cb99c0b6f306af75be07	pending	dolphin_only_pass	playable	sd_manual_exact_match	pgm_batch_test/photoy2k.zip
+pgm	photoy2k102j	超級比一比	3bcb87086a16ecbc4c85a55ce16dd5d878a223690bbdb5b502b4e9822db03553	pending	pending	pending	baseline	
+pgm	photoy2k103j	超級比一比	1d1e2bf6a5c350531ab1ca93bc362fa5186f1ef4ffb16f30119e56725864b2a2	pending	pending	pending	baseline	
+pgm	photoy2k104	超級比一比	3ee80f894ace7c47babc582dc984b10f4ab89ed5a7d24323c7fd3e880938d136	pending	pending	pending	baseline	
+pgm	puzlstar	puzlstar		pending	pending	pending	baseline	
+pgm	puzlstara	puzlstara		pending	pending	pending	baseline	
+pgm	puzzli2	泡泡鱼		pending	pending	pending	baseline	
+pgm	puzzli2s	泡泡鱼 Super		pending	pending	pending	baseline	
+pgm	py2k2	大家来找碴 2	1fecf46b35d6cf154fd6bf83eed472ccf75eb43187440a1aee6b9ead7b2e8d79	pending	pending	pending	baseline	
+pgm	py2k2100	超級比一比 2	451b85dc5474e0a14b9322b8c28ac7e45419a529ddf65f00dd6b196945134aa7	pending	pending	pending	baseline	
+pgm	svg	圣魔世纪	01be55525f97e5931c12f7f613f5e579865b1211c0f7c9e554b0bb9d41ccc43c	problem	batch_allocation_failure	problem	baseline	
+pgm	svghk	圣魔世纪		pending	pending	pending	baseline	
+pgm	svgpcb	圣魔世纪	9efca39a0daef9682eaddcf4dc91071fadd67c533abf9604eaaf8097f7149089	pending	pending	pending	baseline	
+pgm	svgtw	svgtw		pending	pending	pending	baseline	
+pgm	theglad	神剑伏魔录		pending	pending	pending	baseline	
+pgm	theglad100	神劍伏魔录		pending	pending	pending	baseline	
+pgm	theglad101	神劍伏魔录		pending	pending	pending	baseline	
+pgm	theglad104	神劍伏魔录		pending	pending	pending	baseline	
+pgm	thegladpcb	闘幻狂 - Road of the Sword		pending	pending	pending	baseline	
+pgm	thegladpcba	闘幻狂 - Road of the Sword		pending	pending	pending	baseline	
+pgm	zerofxz	zerofxz		pending	pending	pending	baseline	
+psikyo	btlkroad	世界武术格斗比赛	8c67b87bcb85e66985276475c4511a6fa82bb2a18d44b148eb638cfb39b2ff86	pending	dolphin_only_pass	pending	baseline	
+psikyo	btlkroadk	世界武术格斗比赛（韩版）	0596c77b09ac29d58005bfa0e30fe8d0024d786408aafa6ccfdfeff9213b6bde	pending	dolphin_only_pass	pending	baseline	
+psikyo	daraku	堕落天使	7fec9b15413be4fcd2c04d12711d7006a0dcd7620c9bdb2ff69cb124ebaac1d1	playable	physical_wii_pass	playable	baseline	
+psikyo	dragnblz	龙之火焰	ef31cb7fa5d2c75c27ac43d684d352bbd3758df5db76a04a98d0616145da7d3f	playable	physical_wii_pass	playable	baseline	
+psikyo	gnbarich	彩京砖块物语	b2afe9be88e52e24d988d9259120cc41849644c20df6ef3c17cec5721b7d013c	pending	dolphin_only_pass	pending	baseline	
+psikyo	gunbird	武装飞鸟	4a46a453bf789353b23327a83a13f783f285e7d2b4e60db2f4d7a5c8010e7219	playable	physical_wii_pass	playable	baseline	
+psikyo	gunbird2	武装飞鸟 2（版本 1）	e3ec97ee9c36b5f7557ede80236997aacc05357ec6da9af25223a0821cf5b58f	pending	pending	pending	baseline	
+psikyo	gunbird2a	武装飞鸟 2（版本 2）	5a2ade8d9b83aaebfeeaa4b9396c9a131cc7fdf6e786c46ba07c4a587eefcee3	problem	batch_allocation_failure	problem	baseline	
+psikyo	gunbirdj	武装飞鸟（日版）	804cb6969e3903ec93172f48a0a9da8fa7c68b171b6ad96ff8e047b01a964a95	pending	dolphin_only_pass	pending	baseline	
+psikyo	gunbirdk	武装飞鸟（韩版）	90ba4e1694dcd9edfdcb225173a40026756c4a2ea9cd7a5db2eaf1ef49effa30	pending	dolphin_only_pass	pending	baseline	
+psikyo	hgkairak	彩京成人对战麻雀 2：快乐天（日版）	db0e54e9d63b7e6f4ca692a5a3e872973f4bb98f3654d05c3ead14f2a06d8d6c	problem	batch_allocation_failure	problem	baseline	
+psikyo	hotdebut	百万艺能大问答（日版）	2fe3bd3fbce9f8aa2c7ec77cecea2376b481e36bde60efba2590b57be14920fc	pending	dolphin_only_pass	pending	baseline	
+psikyo	hotgm4ev	彩京成人对战麻雀 4：进化（日版）	305f83f33b5b48e5c4fbcffabaf5d62c4c7ebd01c281141cf637172761d8bf79	problem	batch_allocation_failure	problem	baseline	
+psikyo	hotgmck	彩京成人麻雀（日版）	ce3e49e6c4bf91ea7717bc4cbb444d14a0905ee0184e12d3b9627cdc2ff44618	pending	dolphin_only_pass	pending	baseline	
+psikyo	hotgmck3	彩京成人对战麻雀 3：数字冲浪（日版）	9fe075a61c8b75b3d73c406304c9d512d6c742717ae473b0d81cfe72974304b9	problem	batch_allocation_failure	problem	baseline	
+psikyo	hotgmcki	彩京成人麻雀：完整版（日版）	e12d76504047042612dfdb1f36bf50e8cca28aca7e1337b4707627654e5a85d6	problem	batch_allocation_failure	problem	baseline	
+psikyo	loderndf	淘金者：挖掘战斗（B 版）	c29846c71da43347b54aa7b693347aee6a34def797a14250d7781a037d2f8871	pending	dolphin_only_pass	pending	baseline	
+psikyo	loderndfa	淘金者：挖掘战斗（A 版）	fc15f765018a17c389b8e912339aa36e6ef4b81c8a185e42f0535c16253734a7	pending	dolphin_only_pass	pending	baseline	
+psikyo	mjgtaste	麻雀 G-体验	ddac50e92eb3a7fde16a99c4a01ccee20d5955c016458795509f977f796f5fbf	pending	dolphin_only_pass	pending	baseline	
+psikyo	s1945	打击者 1945（世界版）	8f8f78eaade6d0035c9ccf9e1642d6ae63b745dbdbf53dbe42af3175657edb3c	pending	dolphin_only_pass	pending	baseline	
+psikyo	s1945a	打击者 1945（日版／世界版）	011f4ce77fa29dc2d22c8fab1cf8a14fb897de27c93fe3b0010f106b5b17f75d	pending	dolphin_only_pass	pending	baseline	
+psikyo	s1945ii	打击者 1945 II	d3700524b1cedf1cb5de93b7e56a2e7d6459fe894ec63ccc4f2a3d8c4261a581	playable	physical_wii_pass	playable	baseline	
+psikyo	s1945iii	打击者 1945 III／打击者 1999	c5db6c30365244030b103e6169c341da1431dae28c2a4a4405e637b5f4933a79	pending	pending	pending	baseline	
+psikyo	s1945j	打击者 1945（日版）	2e86029cf3111b448fb3dadfb46748447652d32ba38200011eb5056b852953af	pending	dolphin_only_pass	pending	baseline	
+psikyo	s1945k	打击者 1945（韩版）	9c5114a12dcf9ce43d122fa62d82ff97b289ab1f1d0c574aad7764d92a022a3b	pending	dolphin_only_pass	pending	baseline	
+psikyo	s1945n	打击者 1945（世界版 N）	0be032c029961ed4aac6e93954da07a2e05bb89717133f7b5d634b82338ac137	pending	dolphin_only_pass	pending	baseline	
+psikyo	s1945nj	打击者 1945（日版 N）	a6aa5e524e65e24f2a07699e9b99b40e7125b3fe4f3ca622a1008de97f1dae5f	pending	dolphin_only_pass	pending	baseline	
+psikyo	samuraia	战国世纪（世界版）	a6d57d9e432947b0a874b23f84da52bb485b827c79f110b96e3f6438e00a7905	pending	dolphin_only_pass	pending	baseline	
+psikyo	samuraiak	战国世纪（版本 K）	c291edf8263b38b7be799d0cbe24a0145a4e99d8045685462c22a9d7bf01aeca	pending	dolphin_only_pass	pending	baseline	
+psikyo	sbomber	太空轰炸机（B 版）	dc6daa2e1dc4a1d84081faccf6d1ba4d6e229358473ff0866df8cb60d149f884	pending	dolphin_only_pass	pending	baseline	
+psikyo	sbombera	太空轰炸机（A 版）	16e54cba1da0a844c88e9f99ead607425c5c08c155b5a85f58d95e5122879c21	pending	dolphin_only_pass	pending	baseline	
+psikyo	sngkace	战国世纪（日版 1）	3d2849cf675eb92e0337bfc0c319efcf4213517aa4b74cca3d8b9a7991ca0e20	pending	dolphin_only_pass	pending	baseline	
+psikyo	sngkacea	战国世纪（日版 2）	b18721e57531254012626218a710a839dc848cc47e4adf8e388fecea90c8e7aa	pending	dolphin_only_pass	pending	baseline	
+psikyo	soldivid	太阳表决	64dc88b0895e3b65cfa2fa020063f09d541037f16d2e759c2717babd5356e63e	pending	dolphin_only_pass	pending	baseline	
+psikyo	soldividk	太阳表决（韩版）	69539e0440866b71e5b8d0ba0719514349335436e1b5af8072c9d31090670ca4	pending	dolphin_only_pass	pending	baseline	
+psikyo	tengai	战国之刃（世界版）	a7ea63cc2a11788690448a657a7eda196a65de5968ad3b11891e5bd566d16611	pending	dolphin_only_pass	pending	baseline	
+psikyo	tengaij	战国之刃（日版／世界版）	f4e61456ed9d06d928f42724de270702be34e3555fa21ef0039608e388c6980f	pending	dolphin_only_pass	pending	baseline	
+psikyo	tgm2	俄罗斯方块大师 2	e9f191dd4e6de278c49e755f7f9f1f87e8bc12b3bc83e3421ad6b0620dce4e55	pending	dolphin_only_pass	pending	baseline	
+psikyo	tgm2p	俄罗斯方块大师 2 加强版	18eab57070787e9adec5f3f3d19010a3f42a317c5f6a8709be9cdc03405ca689	pending	dolphin_only_pass	pending	baseline	

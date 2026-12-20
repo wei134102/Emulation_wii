@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<app version="1">
+  <name>Emulation Wii</name>
+  <version>0.7.0</version>
+  <short_description>Chinese game library and arcade launcher</short_description>
+  <long_description>Offline Chinese, pinyin and alias search for EmulationStation game lists. Includes cover previews and optional adapted themes. SD launch for FC, SFC and GBA. Experimental arcade routing for PGM and Psikyo.</long_description>
+</app>

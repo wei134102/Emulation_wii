@@ -1,0 +1,4 @@
+<gameList>
+  <game><path>./Minish-demo.gba</path><name>The Legend of Zelda: The Minish Cap</name></game>
+  <game><path>./Pokemon-demo.gba</path><name>Pokémon Emerald</name></game>
+</gameList>

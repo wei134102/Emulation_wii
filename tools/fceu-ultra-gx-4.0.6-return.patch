@@ -1,0 +1,324 @@
+--- a/source/fceugx.cpp
++++ b/source/fceugx.cpp
+@@ -46,6 +46,7 @@
+ static GameCubePlatform platformInstance;
+ #elif HW_RVL
+ #include "drivers/ogc/wii/WiiPlatform.h"
++#include "ew_return.h"
+ static WiiPlatform platformInstance;
+ #elif __WIIU__
+ #include "drivers/wut/WutPlatform.h"
+--- a/source/fceugx.cpp
++++ b/source/fceugx.cpp
+@@ -144,6 +144,7 @@
+ 
+ 		EmuSettings.autoloadGame = AutoloadGame(argv[1], argv[2]);
+ 		autoboot = EmuSettings.autoloadGame;
++		EwReturnConfigure(autoboot, argc, argv);
+ 	}
+ #endif
+ 
+--- a/source/drivers/ogc/wii/WiiPlatform.cpp
++++ b/source/drivers/ogc/wii/WiiPlatform.cpp
+@@ -8,6 +8,7 @@
+ #include <stdio.h>
+ 
+ #include "WiiPlatform.h"
++#include "ew_return.h"
+ 
+ extern "C" {
+ extern void __exception_setreload(int t);
+--- a/source/drivers/ogc/wii/WiiPlatform.cpp
++++ b/source/drivers/ogc/wii/WiiPlatform.cpp
+@@ -318,7 +318,12 @@
+  ***************************************************************************/
+ void WiiPlatform::requestExit(int exitAction, bool autoloadedGame)
+ {
++    // SaveAppData and the worker join have completed; stage while SD is still mounted.
++    const bool returnToFrontend = !hardwarePowerOffRequested &&
++        (exitAction == EXITACTION_WII_AUTO || exitAction == EXITACTION_WII_RETURN_TO_LOADER) &&
++        EwReturnStage();
+ 	this->shutdown();
++    if (returnToFrontend) EwReturnBoot();
+ 
+ 	if(hardwarePowerOffRequested) {
+ 		SYS_ResetSystem(SYS_POWEROFF_STANDBY, 0, FALSE);
+--- /dev/null
++++ b/source/ew_return.h
+@@ -0,0 +1,6 @@
++#ifndef EW_FCEU_RETURN_H
++#define EW_FCEU_RETURN_H
++void EwReturnConfigure(bool gameLoaded, int argc, char *argv[]);
++bool EwReturnStage();
++[[noreturn]] void EwReturnBoot();
++#endif
+--- /dev/null
++++ b/source/ew_return.cpp
+@@ -0,0 +1,27 @@
++#include "ew_return.h"
++#include <cstring>
++extern "C" {
++#include "chain.h"
++}
++
++static constexpr char destination[] = "sd:/apps/emulation_wii_input_test/boot.dol";
++static bool enabled;
++
++void EwReturnConfigure(bool gameLoaded, int argc, char *argv[])
++{
++    enabled = gameLoaded && argc == 5 && argv[3] && argv[4] &&
++              std::strcmp(argv[3], "--ew-return") == 0 &&
++              std::strcmp(argv[4], destination) == 0;
++}
++
++bool EwReturnStage()
++{
++    if (!enabled) return false;
++    const char *const args[] = {destination};
++    return chain_prepare(args, 1) == CHAIN_READY;
++}
++
++[[noreturn]] void EwReturnBoot()
++{
++    chain_boot();
++}
+--- /dev/null
++++ b/source/chain.c
+@@ -0,0 +1,79 @@
++#include "chain.h"
++#include "dol_plan.h"
++
++#include <gccore.h>
++#include <ogc/system.h>
++#include <ogc/irq.h>
++#include <stdio.h>
++#include <string.h>
++
++#define MAX_DOL (12u * 1024u * 1024u)
++typedef struct {
++    DolPlan plan;
++    struct __argv args;
++    char command[1024];
++    unsigned char code[512] __attribute__((aligned(32)));
++    unsigned char image[] __attribute__((aligned(32)));
++} Stage;
++
++static Stage *staged;
++extern const unsigned char handoff_begin[], handoff_end[];
++_Static_assert(offsetof(DolPlan, sections) == 16 && sizeof(DolSection) == 12, "handoff ABI");
++_Static_assert(sizeof(struct __argv) == 24, "HBC argv ABI");
++
++ChainResult chain_prepare(const char *const args[], unsigned count) {
++    if (!count || !args[0] || !*args[0]) return CHAIN_ARGS;
++    size_t bytes = 1;
++    for (unsigned i = 0; i < count; ++i) {
++        if (!args[i] || !*args[i]) return CHAIN_ARGS;
++        const size_t len = strlen(args[i]) + 1;
++        if (len > sizeof(staged->command) - bytes) return CHAIN_ARGS;
++        bytes += len;
++    }
++    FILE *f = fopen(args[0], "rb");
++    if (!f) return CHAIN_MISSING;
++    long file_size = -1;
++    if (!fseek(f, 0, SEEK_END)) file_size = ftell(f);
++    if (file_size < 0x100 || (unsigned long)file_size > MAX_DOL || fseek(f, 0, SEEK_SET)) {
++        fclose(f);
++        return CHAIN_INVALID;
++    }
++    const size_t stage_size = sizeof(Stage) + (size_t)file_size;
++    const uintptr_t hi = (uintptr_t)SYS_GetArena2Hi();
++    const uintptr_t lo = (uintptr_t)SYS_GetArena2Lo();
++    const size_t code_size = (uintptr_t)handoff_end - (uintptr_t)handoff_begin;
++    if (hi <= lo || hi - lo < stage_size + 32 || !code_size || code_size > sizeof(staged->code)) {
++        fclose(f);
++        return CHAIN_MEMORY;
++    }
++    Stage *s = (Stage *)((hi - stage_size) & ~(uintptr_t)31);
++    SYS_SetArena2Hi(s);
++    const bool read_ok = fread(s->image, 1, file_size, f) == (size_t)file_size;
++    fclose(f);
++    if (!read_ok || !dol_plan(&s->plan,s->image,file_size)) {
++        SYS_SetArena2Hi((void *)hi);
++        return CHAIN_INVALID;
++    }
++    char *out = s->command;
++    for (unsigned i = 0; i < count; ++i) {
++        const size_t len = strlen(args[i]) + 1;
++        memcpy(out, args[i], len);
++        out += len;
++    }
++    *out = 0;
++    s->args = (struct __argv){.argvMagic = ARGV_MAGIC, .commandLine = s->command, .length = (int)bytes};
++    memcpy(s->code,handoff_begin,code_size);
++    DCFlushRange(s,stage_size);
++    ICInvalidateRange(s->code,code_size);
++    staged = s;
++    return CHAIN_READY;
++}
++
++void chain_boot(void) {
++    typedef void (*Handoff)(const DolPlan *, const void *, const struct __argv *);
++    Stage *s = staged;
++    SYS_ResetSystem(SYS_SHUTDOWN,0,0);
++    IRQ_Disable();
++    ((Handoff)(void *)s->code)(&s->plan,s->image,&s->args);
++    __builtin_unreachable();
++}
+--- /dev/null
++++ b/source/chain.h
+@@ -0,0 +1,9 @@
++#ifndef EMU_CHAIN_H
++#define EMU_CHAIN_H
++#include <stdbool.h>
++
++typedef enum { CHAIN_READY, CHAIN_MISSING, CHAIN_INVALID, CHAIN_MEMORY, CHAIN_ARGS } ChainResult;
++ChainResult chain_prepare(const char *const args[], unsigned count);
++void chain_boot(void) __attribute__((noreturn));
++
++#endif
+--- /dev/null
++++ b/source/dol_plan.c
+@@ -0,0 +1,38 @@
++#include "dol_plan.h"
++
++static uint32_t be32(const unsigned char *p) {
++    return (uint32_t)p[0] << 24 | (uint32_t)p[1] << 16 | (uint32_t)p[2] << 8 | p[3];
++}
++
++static bool mem1(uint32_t start, uint32_t length) {
++    // The first supported emulator is an ordinary MEM1 homebrew DOL.
++    // Keep low Wii system memory/reload stub and the MEM2 staging block untouched.
++    return start >= 0x80003100u && start < 0x81800000u && length <= 0x81800000u - start;
++}
++
++bool dol_plan(DolPlan *p, const unsigned char *file, size_t size) {
++    if (size < 0x100) return false;
++    *p = (DolPlan){0};
++    p->entry = be32(file + 0xe0);
++    p->bss = be32(file + 0xd8);
++    p->bss_size = be32(file + 0xdc);
++    if ((p->entry & 3) || !mem1(p->entry, 32) ||
++        (p->bss_size && !mem1(p->bss,p->bss_size))) return false;
++    bool args_slot = false;
++    for (unsigned i = 0; i < 18; ++i) {
++        const uint32_t off = be32(file + i * 4);
++        const uint32_t addr = be32(file + 0x48 + i * 4);
++        const uint32_t len = be32(file + 0x90 + i * 4);
++        if (!len) continue;
++        if (off < 0x100 || off > size || len > size - off || !mem1(addr,len)) return false;
++        for (uint32_t j = 0; j < p->count; ++j) {
++            const DolSection *prev = &p->sections[j];
++            if (addr < prev->dest + prev->size && prev->dest < addr + len) return false;
++        }
++        if (i < 7 && p->entry >= addr && len >= 32 && p->entry - addr <= len - 32) {
++            args_slot = be32(file + off + p->entry - addr + 4) == 0x5f617267u;
++        }
++        p->sections[p->count++] = (DolSection){off, addr, len};
++    }
++    return args_slot;
++}
+--- /dev/null
++++ b/source/dol_plan.h
+@@ -0,0 +1,14 @@
++#ifndef EMU_DOL_PLAN_H
++#define EMU_DOL_PLAN_H
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++
++typedef struct { uint32_t offset, dest, size; } DolSection;
++typedef struct {
++    uint32_t entry, bss, bss_size, count;
++    DolSection sections[18];
++} DolPlan;
++
++bool dol_plan(DolPlan *plan, const unsigned char *file, size_t size);
++#endif
+--- /dev/null
++++ b/source/handoff.S
+@@ -0,0 +1,74 @@
++/* Leaf trampoline executed from MEM2. No stack or runtime calls while overwriting MEM1. */
++.text
++.balign 32
++.global handoff_begin
++.global handoff_end
++handoff_begin:
++    mr 6,3
++    mr 7,4
++    mr 8,5
++    lwz 20,0(6)
++    lwz 9,4(6)
++    lwz 10,8(6)
++    cmpwi 10,0
++    beq .Lsections
++    add 12,9,10
++    mr 11,9
++    li 0,0
++.Lzero:
++    stb 0,0(11)
++    addi 11,11,1
++    cmplw 11,12
++    blt .Lzero
++    bl .Lcache
++.Lsections:
++    lwz 14,12(6)
++    addi 15,6,16
++.Lnext:
++    cmpwi 14,0
++    beq .Largs
++    lwz 10,0(15)
++    lwz 9,4(15)
++    lwz 11,8(15)
++    add 10,7,10
++    add 12,9,11
++    mr 11,9
++.Lcopy:
++    lbz 0,0(10)
++    stb 0,0(11)
++    addi 10,10,1
++    addi 11,11,1
++    cmplw 11,12
++    blt .Lcopy
++    bl .Lcache
++    addi 15,15,12
++    addi 14,14,-1
++    b .Lnext
++.Largs:
++    # _arg tag is at entry+4; the writable __argv starts one word later.
++    addi 9,20,8
++    addi 12,9,24
++    mr 11,9
++.Largcopy:
++    lwz 0,0(8)
++    stw 0,0(11)
++    addi 8,8,4
++    addi 11,11,4
++    cmplw 11,12
++    blt .Largcopy
++    bl .Lcache
++    mtctr 20
++    bctr
++.Lcache:
++    rlwinm 9,9,0,0,26
++.Lline:
++    dcbst 0,9
++    sync
++    icbi 0,9
++    addi 9,9,32
++    cmplw 9,12
++    blt .Lline
++    sync
++    isync
++    blr
++handoff_end:
+--- a/source/fceugx.h
++++ b/source/fceugx.h
+@@ -19,7 +19,7 @@
+ 
+ #define APPNAME			"FCE Ultra GX"
+ #define APPVERSION		"4.0.6"
+-#define APPFOLDER 		"fceugx"
++#define APPFOLDER 		"ew_fceugx_return"
+ #define PREF_FILE_NAME	"settings.xml"
+ 
+ #define MAXPATHLEN 1024

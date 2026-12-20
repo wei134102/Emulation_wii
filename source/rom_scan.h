@@ -1,0 +1,18 @@
+#ifndef EMU_ROM_SCAN_H
+#define EMU_ROM_SCAN_H
+
+#include "catalog.h"
+
+// Append readable FC/SFC/GBA files not already described in the catalogue.
+// Scan below the ROM root by extension, with bounded depth and count. Recognized PGM and Psikyo ZIPs carry their validation status.
+enum { SCAN_FC, SCAN_SFC, SCAN_GBA, SCAN_PGM, SCAN_PSIKYO, SCAN_SYSTEMS };
+typedef struct {
+    size_t found[SCAN_SYSTEMS], entries;
+    int current;
+} RomScanProgress;
+typedef void (*RomScanReport)(const RomScanProgress *progress);
+size_t rom_scan_merge_progress(Catalog *catalog, const char *rom_root, RomScanReport report);
+size_t rom_scan_merge(Catalog *catalog, const char *rom_root);
+
+#endif
+

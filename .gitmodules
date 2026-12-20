@@ -1,0 +1,6 @@
+[submodule "external/GRRLIB"]
+	path = external/GRRLIB
+	url = https://github.com/GRRLIB/GRRLIB.git
+[submodule "external/pypinyin"]
+	path = external/pypinyin
+	url = https://github.com/mozillazg/python-pinyin.git

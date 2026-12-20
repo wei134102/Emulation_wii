@@ -1,0 +1,341 @@
+#include "rom_scan.h"
+#include "title_initials.h"
+
+#include <dirent.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+
+typedef struct {
+    char *path;
+    const char *system;
+    const char *title;
+    RomStatus status;
+} FoundRom;
+
+static unsigned char fold(unsigned char c) {
+    return c >= 'A' && c <= 'Z' ? (unsigned char)(c + ('a' - 'A')) : c;
+}
+
+static int compare_names(const char *a, const char *b) {
+    for (; *a && fold((unsigned char)*a) == fold((unsigned char)*b); ++a, ++b) {}
+    return (int)fold((unsigned char)*a) - (int)fold((unsigned char)*b);
+}
+
+static int compare_keys(const void *a, const void *b) {
+    return compare_names(*(const char *const *)a, *(const char *const *)b);
+}
+
+static int compare_found(const void *a, const void *b) {
+    return compare_names(((const FoundRom *)a)->path, ((const FoundRom *)b)->path);
+}
+
+static bool valid_name(const char *name) {
+    if (!*name || *name == '.') return false;
+    for (const unsigned char *p = (const unsigned char *)name; *p; ++p)
+        if (*p < 32 || *p == 127 || *p == ':' || *p == '/' || *p == '\\') return false;
+    return true;
+}
+
+static bool make_absolute(char path[768], const char *root, const char *name) {
+    const size_t size = strlen(root);
+    const int n = snprintf(path, 768, "%s%s%s", root,
+                           size && root[size - 1] == '/' ? "" : "/", name);
+    return n > 0 && n < 768;
+}
+
+static const char *system_for(const char *path) {
+    const char *ext = strrchr(path, '.');
+    if (!ext) return NULL;
+    if (!compare_names(ext, ".nes")) return "FC";
+    if (!compare_names(ext, ".sfc") || !compare_names(ext, ".smc")) return "SFC";
+    if (!compare_names(ext, ".gba")) return "GBA";
+    return NULL;
+}
+
+typedef struct {
+    const char *name, *title;
+    long bytes, central;
+    uint32_t crc;
+    RomStatus status;
+    const char *parent;
+} VerifiedZip;
+
+#ifdef EW_PSIKYO_TEST_INDEX
+#include <psikyo-test-index.h>
+#else
+#include "psikyo_verified.h"
+#endif
+
+#ifdef EW_PSIKYO_TEST_INDEX
+#include <pgm-test-index.h>
+#else
+#include "pgm_verified.h"
+#endif
+
+// Only the tested archive directory is fingerprinted; actual members are validated by FBNeo.
+static bool same_zip(const VerifiedZip *z, const char *absolute, long size) {
+    if (z->bytes <= 0 || size != z->bytes) return false;
+    FILE *file = fopen(absolute, "rb");
+    if (!file) return false;
+    bool ok = !fseek(file, z->central, SEEK_SET);
+    unsigned char buf[1024];
+    uint32_t crc = 0xffffffffu;
+    for (long left = z->bytes - z->central; ok && left; ) {
+        size_t n = left > (long)sizeof(buf) ? sizeof(buf) : (size_t)left;
+        ok = fread(buf, 1, n, file) == n;
+        if (!ok) break;
+        for (size_t j = 0; j < n; ++j) {
+            crc ^= buf[j];
+            for (unsigned bit = 0; bit < 8; ++bit)
+                crc = (crc >> 1) ^ ((crc & 1u) ? 0xedb88320u : 0);
+        }
+        left -= (long)n;
+    }
+    fclose(file);
+    return ok && (crc ^ 0xffffffffu) == z->crc;
+}
+
+static const VerifiedZip *lookup_zip(const VerifiedZip *table, size_t count, const char *name) {
+    for (size_t i = 0; i < count; ++i)
+        if (!strcmp(name, table[i].name)) return &table[i];
+    return NULL;
+}
+
+#define ARRAY_COUNT(a) (sizeof(a) / sizeof(*(a)))
+
+static bool zip_beside(const char *absolute, const VerifiedZip *z) {
+    if (!z) return false;
+    const char *base = strrchr(absolute, '/');
+    if (!base) return false;
+    char path[768];
+    const int n = snprintf(path, sizeof(path), "%.*s/%s", (int)(base-absolute), absolute, z->name);
+    struct stat st;
+    return n > 0 && (size_t)n < sizeof(path) && !stat(path, &st) &&
+        S_ISREG(st.st_mode) && same_zip(z, path, st.st_size);
+}
+
+static const VerifiedZip *match_arcade(const char *relative, const char *absolute, long size,
+                                        const char **system, RomStatus *status) {
+    const char *base = strrchr(relative, '/');
+    if (!base) return NULL;
+    bool pgm = !strncmp(relative, "pgm/", 4) || !strncmp(relative, "pgm_batch_test/", 15);
+    if (!pgm && strncmp(relative, "psikyo/", 7)) return NULL;
+    const VerifiedZip *entry = pgm ? lookup_zip(pgm_verified, ARRAY_COUNT(pgm_verified), base + 1) :
+        lookup_zip(psikyo_verified, ARRAY_COUNT(psikyo_verified), base + 1);
+    if (!entry) return NULL;
+    *system = pgm ? "PGM" : "PSIKYO";
+    *status = entry->status;
+    // An unknown package or missing launch dependency cannot receive a green result.
+    if (*status != ROM_UNVERIFIED && !same_zip(entry, absolute, size)) *status = ROM_UNVERIFIED;
+    if (pgm && *status == ROM_WII_OK &&
+        (!zip_beside(absolute, &pgm_bios) || (*entry->parent &&
+         !zip_beside(absolute, lookup_zip(pgm_verified, ARRAY_COUNT(pgm_verified), entry->parent)))))
+        *status = ROM_UNVERIFIED;
+    return entry;
+}
+
+static const char *basename_of(const char *relative) {
+    const char *p = strrchr(relative, '/');
+    return p ? p + 1 : relative;
+}
+
+static size_t name_length(const FoundRom *rom) {
+    if (rom->title) return strlen(rom->title);
+    const char *base = basename_of(rom->path);
+    return (size_t)(strrchr(base, '.') - base);
+}
+
+enum { MAX_SCAN_DEPTH = 5, MAX_SCAN_ENTRIES = 48000, MAX_SCAN_DIRS = 1024 };
+typedef struct {
+    const char *root;
+    const char **keys;
+    size_t key_count, limit, count, capacity, entries, dirs;
+    FoundRom *found;
+    RomScanProgress progress;
+    RomScanReport report;
+} Scan;
+
+static void recognized(Scan *s, const char *system) {
+    if (!s->report) return;
+    const char *const names[] = {"FC", "SFC", "GBA", "PGM", "PSIKYO"};
+    for (int i = 0; i < SCAN_SYSTEMS; ++i) {
+        if (strcmp(system, names[i])) continue;
+        ++s->progress.found[i];
+        s->progress.current = i;
+        break;
+    }
+}
+
+// For the two PGM roots, keep one visible row for a verified-identical ZIP.
+static bool duplicate_pgm(const Scan *scan, const char *relative, const char *absolute,
+                          long size, const VerifiedZip *entry) {
+    const bool batch = !strncmp(relative, "pgm_batch_test/", 15);
+    const char *tail = relative + (batch ? 15 : 4);
+    if (strchr(tail, '/') || !same_zip(entry, absolute, size)) return false;
+    char other[128], path[768];
+    if (snprintf(other, sizeof(other), "%s%s", batch ? "pgm/" : "pgm_batch_test/", entry->name) >= (int)sizeof(other) ||
+        !make_absolute(path, scan->root, other)) return false;
+    struct stat st;
+    if (stat(path, &st) || !S_ISREG(st.st_mode) || !same_zip(entry, path, st.st_size)) return false;
+    const char *key = other;
+    return batch || (scan->key_count && bsearch(&key, scan->keys, scan->key_count, sizeof(*scan->keys), compare_keys));
+}
+
+static bool collect(Scan *s, const char *folder, unsigned depth) {
+    if (depth > MAX_SCAN_DEPTH || s->dirs >= MAX_SCAN_DIRS) return true;
+    char absolute[768], relative[512];
+    if (!make_absolute(absolute, s->root, folder)) return true;
+    DIR *dir = opendir(absolute);
+    if (!dir) return true;
+    ++s->dirs;
+    bool ok = true;
+    struct dirent *ent;
+    while (s->count < s->limit && s->entries < MAX_SCAN_ENTRIES && (ent = readdir(dir))) {
+        ++s->entries;
+        if (s->report && !(s->entries & 7u)) {
+            s->progress.entries = s->entries;
+            s->report(&s->progress);
+        }
+        const char *name = ent->d_name;
+        if (!valid_name(name)) continue;
+#if defined(DT_LNK) && !defined(GEKKO) && !defined(_WIN32)
+        if (ent->d_type == DT_LNK) continue;
+#endif
+        const int n = snprintf(relative, sizeof(relative), "%s%s%s", folder, *folder ? "/" : "", name);
+        if (n <= 0 || (size_t)n >= sizeof(relative) || !make_absolute(absolute, s->root, relative)) continue;
+        struct stat info;
+        if (stat(absolute, &info)) continue;
+        if (S_ISDIR(info.st_mode)) {
+            if (!collect(s, relative, depth + 1)) { ok = false; break; }
+            continue;
+        }
+        if (!S_ISREG(info.st_mode) || info.st_size <= 0) continue;
+        const char *system = system_for(name);
+        const char *ext = strrchr(name, '.');
+        const VerifiedZip *entry = NULL;
+        RomStatus status = ROM_NO_STATUS;
+        if (!system && ext && !compare_names(ext, ".zip")) {
+            entry = match_arcade(relative, absolute, info.st_size, &system, &status);
+        }
+        if (!system) continue;
+        if (entry && !strcmp(system, "PGM") && duplicate_pgm(s, relative, absolute, info.st_size, entry)) continue;
+        const char *key = relative;
+        if (s->key_count && bsearch(&key, s->keys, s->key_count, sizeof(*s->keys), compare_keys)) {
+            recognized(s, system);
+            continue;
+        }
+        FILE *f = fopen(absolute, "rb");
+        if (!f) continue;
+        const bool readable = fgetc(f) != EOF;
+        fclose(f);
+        if (!readable) continue;
+        recognized(s, system);
+
+        if (s->count == s->capacity) {
+            size_t capacity = s->capacity ? s->capacity * 2 : 32;
+            if (capacity > s->limit) capacity = s->limit;
+            FoundRom *found = realloc(s->found, capacity * sizeof(*found));
+            if (!found) { ok = false; break; }
+            s->found = found;
+            s->capacity = capacity;
+        }
+        char *copy = malloc((size_t)n + 1);
+        if (!copy) { ok = false; break; }
+        memcpy(copy, relative, (size_t)n + 1);
+        s->found[s->count++] = (FoundRom){copy, system, entry ? entry->title : NULL,
+                                             status};
+    }
+    closedir(dir);
+    return ok;
+}
+
+size_t rom_scan_merge_progress(Catalog *catalog, const char *rom_root, RomScanReport report) {
+    if (!catalog || !rom_root || !*rom_root || catalog->scan_text || catalog->count >= CATALOG_MAX)
+        return 0;
+    const char **keys = catalog->count ? malloc(catalog->count * sizeof(*keys)) : NULL;
+    if (catalog->count && !keys) return 0;
+    for (size_t i = 0; i < catalog->count; ++i) {
+        keys[i] = catalog->games[i].path;
+        if (!strcmp(catalog->games[i].system, "PSIKYO") || !strcmp(catalog->games[i].system, "PGM")) {
+            char path[768];
+            struct stat info;
+            catalog->games[i].status = ROM_UNVERIFIED;
+            if (make_absolute(path, rom_root, keys[i]) && !stat(path, &info) && S_ISREG(info.st_mode)) {
+                const char *system = NULL;
+                RomStatus status = ROM_UNVERIFIED;
+                if (match_arcade(keys[i], path, info.st_size, &system, &status))
+                    catalog->games[i].status = status;
+            }
+        }
+        const char *system = system_for(keys[i]);
+        if (system) catalog->games[i].system = (char *)system;
+    }
+    if (catalog->count) qsort(keys, catalog->count, sizeof(*keys), compare_keys);
+
+    Scan scan = { .root = rom_root, .keys = keys, .key_count = catalog->count,
+                  .limit = CATALOG_MAX - catalog->count, .progress = {.current = -1}, .report = report };
+    if (report) report(&scan.progress);
+    collect(&scan, "", 0);
+    if (report) { scan.progress.entries = scan.entries; report(&scan.progress); }
+    FoundRom *found = scan.found;
+    const size_t count = scan.count;
+    size_t added = 0;
+    if (!count) goto done;
+    qsort(found, count, sizeof(*found), compare_found);
+    size_t bytes = 0, unique = 0;
+    for (size_t i = 0; i < count; ++i) {
+        if (i && !compare_names(found[i - 1].path, found[i].path)) continue;
+        bytes += strlen(found[i].path) + 1 + 2 * (name_length(&found[i]) + 1);
+        if (found[i].title) bytes += strlen(basename_of(found[i].path)) + 1;
+        ++unique;
+    }
+    // Allocate backing storage before extending the authoritative catalogue.
+    char *storage = malloc(bytes);
+    if (!storage) goto done;
+    Game *games = realloc(catalog->games, (catalog->count + unique) * sizeof(*games));
+    if (!games) { free(storage); goto done; }
+    catalog->games = games;
+    catalog->scan_text = storage;
+    for (size_t i = 0; i < count; ++i) {
+        const char *rel = found[i].path;
+        if (i && !compare_names(found[i - 1].path, rel)) continue;
+        const char *base = found[i].title ? found[i].title : basename_of(rel);
+        const size_t title_len = name_length(&found[i]);
+        const size_t path_len = strlen(rel) + 1;
+        char *path = storage;
+        memcpy(path, rel, path_len);
+        storage += path_len;
+        char *title = storage;
+        memcpy(title, base, title_len);
+        title[title_len] = 0;
+        storage += title_len + 1;
+        char *key = storage;
+        storage += title_initials(title, key, title_len + 1) + 1;
+        char *empty = storage - 1;
+        char *short_name = empty;
+        if (found[i].title) {
+            const char *name = basename_of(rel);
+            const size_t n = (size_t)(strrchr(name, '.') - name);
+            short_name = storage;
+            memcpy(short_name, name, n);
+            short_name[n] = 0;
+            storage += n + 1;
+        }
+        catalog->games[catalog->count++] = (Game){(char *)found[i].system, title, empty,
+                                                empty, key, short_name, short_name, path, found[i].status};
+        ++added;
+    }
+done:
+    for (size_t i = 0; i < count; ++i) free(found[i].path);
+    free(found);
+    free(keys);
+    return added;
+}
+
+
+size_t rom_scan_merge(Catalog *catalog, const char *rom_root) {
+    return rom_scan_merge_progress(catalog, rom_root, NULL);
+}

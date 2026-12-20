@@ -1,0 +1,631 @@
+<?xml version='1.0' encoding='utf-8'?>
+<gameList>
+  <game>
+    <path>./ddp2.zip</path>
+    <name>DoDonPachi II - Bee Storm (World, ver. 102)</name>
+  </game>
+  <game>
+    <path>./ddp2100.zip</path>
+    <name>DoDonPachi II - Bee Storm (World, ver. 100)</name>
+  </game>
+  <game>
+    <path>./ddp2100c.zip</path>
+    <name>DoDonPachi - Feng Bao (China, ver. 100)</name>
+  </game>
+  <game>
+    <path>./ddp2100hk.zip</path>
+    <name>DoDonPachi II - Fung Bou (Hong Kong, ver. 100)</name>
+  </game>
+  <game>
+    <path>./ddp2100j.zip</path>
+    <name>DoDonPachi II (Japan, ver. 100)</name>
+  </game>
+  <game>
+    <path>./ddp2100k.zip</path>
+    <name>DoDonPachi II - Bee Storm (Korea, ver. 100)</name>
+  </game>
+  <game>
+    <path>./ddp2100t.zip</path>
+    <name>DoDonPachi - Feng Bao (Taiwan, ver. 100)</name>
+  </game>
+  <game>
+    <path>./ddp2101.zip</path>
+    <name>DoDonPachi II - Bee Storm (World, ver. 101)</name>
+  </game>
+  <game>
+    <path>./ddp2101c.zip</path>
+    <name>DoDonPachi - Feng Bao (China, ver. 101)</name>
+  </game>
+  <game>
+    <path>./ddp2101hk.zip</path>
+    <name>DoDonPachi II - Fung Bou (Hong Kong, ver. 101)</name>
+  </game>
+  <game>
+    <path>./ddp2101j.zip</path>
+    <name>DoDonPachi II (Japan, ver. 101)</name>
+  </game>
+  <game>
+    <path>./ddp2101k.zip</path>
+    <name>DoDonPachi II - Bee Storm (Korea, ver. 101)</name>
+  </game>
+  <game>
+    <path>./ddp2101t.zip</path>
+    <name>DoDonPachi - Feng Bao (Taiwan, ver. 101)</name>
+  </game>
+  <game>
+    <path>./ddp2c.zip</path>
+    <name>DoDonPachi - Feng Bao (China, ver. 102)</name>
+  </game>
+  <game>
+    <path>./ddp2hk.zip</path>
+    <name>DoDonPachi II - Fung Bou (Hong Kong, ver. 102)</name>
+  </game>
+  <game>
+    <path>./ddp2j.zip</path>
+    <name>DoDonPachi II (Japan, ver. 102)</name>
+  </game>
+  <game>
+    <path>./ddp2k.zip</path>
+    <name>DoDonPachi II - Bee Storm (Korea, ver. 102)</name>
+  </game>
+  <game>
+    <path>./ddp2t.zip</path>
+    <name>DoDonPachi - Feng Bao (Taiwan, ver. 102)</name>
+  </game>
+  <game>
+    <path>./ddp3.zip</path>
+    <name>DoDonPachi III (World, 2002.05.15 Master Ver)</name>
+  </game>
+  <game>
+    <path>./ddpdoja.zip</path>
+    <name>DoDonPachi Dai-Ou-Jou (Japan, 2002.04.05.Master Ver, 68k Label V100)</name>
+  </game>
+  <game>
+    <path>./ddpdojb.zip</path>
+    <name>DoDonPachi Dai-Ou-Jou (Japan, 2002.04.05 Master Ver)</name>
+  </game>
+  <game>
+    <path>./ddpdojblk.zip</path>
+    <name>DoDonPachi Dai-Ou-Jou Black Label (Japan, 2002.10.07.Black Ver, newer)</name>
+  </game>
+  <game>
+    <path>./ddpdojblka.zip</path>
+    <name>DoDonPachi Dai-Ou-Jou Black Label (Japan, 2002.10.07.Black Ver, older)</name>
+  </game>
+  <game>
+    <path>./ddpdojblkb.zip</path>
+    <name>DoDonPachi Dai-Ou-Jou Black Label (Japan, 2002.10.07 Black Ver)</name>
+  </game>
+  <game>
+    <path>./ddpdojblkbl.zip</path>
+    <name>DoDonPachi Dai-Ou-Jou Black Label (Japan, 2002.10.07 Black Ver., bootleg Knights of Valour Super Heroes conversion)</name>
+  </game>
+  <game>
+    <path>./ddpdojp.zip</path>
+    <name>DoDonPachi Dai-Ou-Jou (Japan, 2002.04.05 Master Ver, location test)</name>
+  </game>
+  <game>
+    <path>./dmnfrnt.zip</path>
+    <name>Demon Front / Moyu Zhanxian (68k label V105, ROM M105XX 08/05/02) (ARM label V105, ROM 08/05/02 S105XX)</name>
+  </game>
+  <game>
+    <path>./dmnfrnt102.zip</path>
+    <name>Demon Front / Moyu Zhanxian (68k label V102, ROM M102XX 06/19/02) (ARM label V102, ROM 05/24/02 S101XX)</name>
+  </game>
+  <game>
+    <path>./dmnfrnt103.zip</path>
+    <name>Demon Front / Moyu Zhanxian (68k label V103, ROM M103XX 07/05/02) (ARM label V103, ROM 07/05/02 S103XX)</name>
+  </game>
+  <game>
+    <path>./dmnfrntpcb.zip</path>
+    <name>Demon Front V1.1 / Moyu Zhanxian V1.1 (68k label V107KR, ROM M107KR 11/03/03) (ARM label V106KR, ROM 10/16/03 S106KR) (JAMMA PCB)</name>
+  </game>
+  <game>
+    <path>./dmnfrntpcba.zip</path>
+    <name>Demon Front (VM105XX, S105XX, China, Single PCB Version)</name>
+  </game>
+  <game>
+    <path>./drgw2.zip</path>
+    <name>Dragon World II (ver. 110X, Export)</name>
+  </game>
+  <game>
+    <path>./drgw2100c.zip</path>
+    <name>Zhongguo Long II (ver. 100C, China)</name>
+  </game>
+  <game>
+    <path>./drgw2100hk.zip</path>
+    <name>Dungfong Zi Zyu II (ver. 100H, Hong Kong)</name>
+  </game>
+  <game>
+    <path>./drgw2100j.zip</path>
+    <name>Chuugokuryuu II (ver. 100J, Japan)</name>
+  </game>
+  <game>
+    <path>./drgw2100x.zip</path>
+    <name>Dragon World II (ver. 100X, Export)</name>
+  </game>
+  <game>
+    <path>./drgw2101c.zip</path>
+    <name>Zhongguo Long II (ver. 101C, China)</name>
+  </game>
+  <game>
+    <path>./drgw2101j.zip</path>
+    <name>Chuugokuryuu II (ver. 101J, Japan)</name>
+  </game>
+  <game>
+    <path>./drgw3.zip</path>
+    <name>Dragon World 3 / Zhongguo Long 3 / Dungfong Zi Zyu 3 / Chuugokuryuu 3 Special (ver. 106)</name>
+  </game>
+  <game>
+    <path>./drgw3100.zip</path>
+    <name>Chuugokuryuu 3 Special (Japan, ver. 100)</name>
+  </game>
+  <game>
+    <path>./drgw3103.zip</path>
+    <name>Chuugokuryuu 3 Special (Japan, ver. 103)</name>
+  </game>
+  <game>
+    <path>./drgw3105.zip</path>
+    <name>Dragon World 3 / Zhongguo Long 3 / Dungfong Zi Zyu 3 / Chuugokuryuu 3 Special (ver. 105)</name>
+  </game>
+  <game>
+    <path>./dw2001.zip</path>
+    <name>Chuugokuryuu 2001 [Dragon World 2001] (V100 02/21/01 16:05:16, Japan)</name>
+  </game>
+  <game>
+    <path>./dwex.zip</path>
+    <name>Dragon World 3 EX / Zhongguo Long 3 EX / Dungfong Zi Zyu 3 EX / Chuugokuryuu 3 EX (ver. 100)</name>
+  </game>
+  <game>
+    <path>./dwex101cn.zip</path>
+    <name>Dragon World 3 EX / Zhongguo Long 3 EX / Dungfong Zi Zyu 3 EX / Chuugokuryuu 3 EX (ver. 101CN)</name>
+  </game>
+  <game>
+    <path>./dwpc.zip</path>
+    <name>Zhongguo Long Pretty Chance [Dragon World Pretty Chance] (V110 03/19/02 11:13:16, China)</name>
+  </game>
+  <game>
+    <path>./espgal.zip</path>
+    <name>Espgaluda (2003/10/15 Master Ver)</name>
+  </game>
+  <game>
+    <path>./espgalbl.zip</path>
+    <name>Espgaluda (2003/10/15 Master Ver, bootleg cartridge conversion)</name>
+  </game>
+  <game>
+    <path>./happy6.zip</path>
+    <name>Huanle Liu He Yi (Happy 6-in-1) (M68K ver. V101, ARM ver. V102CN)</name>
+  </game>
+  <game>
+    <path>./ket.zip</path>
+    <name>Ketsui: Kizuna Jigoku Tachi (2003/01/01. Master Ver.)</name>
+  </game>
+  <game>
+    <path>./ket1.zip</path>
+    <name>Ketsui: Kizuna Jigoku Tachi (2003/01/01. Master Ver.) (alt ROM fill)</name>
+  </game>
+  <game>
+    <path>./keta.zip</path>
+    <name>Ketsui: Kizuna Jigoku Tachi (2003/01/01 Master Ver.)</name>
+  </game>
+  <game>
+    <path>./ketarr.zip</path>
+    <name>Ketsui: Kizuna Jigoku Tachi (2014/07/16 ARRANGE 1.7 VER) (hack)</name>
+  </game>
+  <game>
+    <path>./ketarr10.zip</path>
+    <name>Ketsui: Kizuna Jigoku Tachi (2012/04/17 ARRANGE VER) (hack)</name>
+  </game>
+  <game>
+    <path>./ketarr15.zip</path>
+    <name>Ketsui: Kizuna Jigoku Tachi (2012/06/26 ARRANGE 1.5 VER) (hack)</name>
+  </game>
+  <game>
+    <path>./ketarr151.zip</path>
+    <name>Ketsui: Kizuna Jigoku Tachi (2012/06/26 ARRANGE 1.51 VER) (hack)</name>
+  </game>
+  <game>
+    <path>./ketarrf.zip</path>
+    <name>Ketsui: Kizuna Jigoku Tachi (2012/04/17 FAST. VER) (hack)</name>
+  </game>
+  <game>
+    <path>./ketarrs15.zip</path>
+    <name>Ketsui: Kizuna Jigoku Tachi (2012/06/27 MR.STOIC 1.5 VER) (hack)</name>
+  </game>
+  <game>
+    <path>./ketarrs151.zip</path>
+    <name>Ketsui: Kizuna Jigoku Tachi (2012/06/27 MR.STOIC 1.51 VER) (hack)</name>
+  </game>
+  <game>
+    <path>./ketb.zip</path>
+    <name>Ketsui: Kizuna Jigoku Tachi (2003/01/01 Master Ver)</name>
+  </game>
+  <game>
+    <path>./ketbl.zip</path>
+    <name>Ketsui: Kizuna Jigoku Tachi (2003/01/01. Master Ver., bootleg cartridge conversion)</name>
+  </game>
+  <game>
+    <path>./ketmatsuri.zip</path>
+    <name>Ketsui: Kizuna Jigoku Tachi - IKD 2007 Special (2007/09/22 CAVEMATSURI VER.)</name>
+  </game>
+  <game>
+    <path>./killbld.zip</path>
+    <name>The Killing Blade / Ao Jian Kuang Dao (ver. 109, Chinese Board)</name>
+  </game>
+  <game>
+    <path>./killbld100.zip</path>
+    <name>The Killing Blade / Ao Jian Kuang Dao (ver. 100, Taiwanese Board)</name>
+  </game>
+  <game>
+    <path>./killbld104.zip</path>
+    <name>The Killing Blade / Ao Jian Kuang Dao (ver. 104)</name>
+  </game>
+  <game>
+    <path>./killbld106.zip</path>
+    <name>The Killing Blade / Ao Jian Kuang Dao (ver. 106)</name>
+  </game>
+  <game>
+    <path>./killbld109.zip</path>
+    <name>The Killing Blade (ver. 109 alt, Chinese Board)</name>
+  </game>
+  <game>
+    <path>./killbldjq.zip</path>
+    <name>The Killing Blade - Infinite Energy (Hack)</name>
+  </game>
+  <game>
+    <path>./killbldp.zip</path>
+    <name>The Killing Blade Plus / Ao Jian Kuang Dao Jiaqiang Ban (China, ver. 300)</name>
+  </game>
+  <game>
+    <path>./killbldqy.zip</path>
+    <name>The Killing Blade - Heroes (Hack)</name>
+  </game>
+  <game>
+    <path>./kov2.zip</path>
+    <name>Knights of Valour 2 / Sanguo Zhan Ji 2 / Sangoku Senki 2 (ver. 107, 102, 100HK)</name>
+  </game>
+  <game>
+    <path>./kov2100.zip</path>
+    <name>Knights of Valour 2 / Sanguo Zhan Ji 2 / Sangoku Senki 2 (ver. 100, 100, 100HK)</name>
+  </game>
+  <game>
+    <path>./kov2101.zip</path>
+    <name>Knights of Valour 2 / Sanguo Zhan Ji 2 / Sangoku Senki 2 (ver. 101, 101, 100HK)</name>
+  </game>
+  <game>
+    <path>./kov2102.zip</path>
+    <name>Knights of Valour 2 / Sanguo Zhan Ji 2 / Sangoku Senki 2 (ver. 102, 101, 100HK)</name>
+  </game>
+  <game>
+    <path>./kov21022.zip</path>
+    <name>Knights of Valour 2 / Sanguo Zhan Ji 2 / Sangoku Senki 2 (ver. 102, 102, 100HK)</name>
+  </game>
+  <game>
+    <path>./kov2103.zip</path>
+    <name>Knights of Valour 2 / Sanguo Zhan Ji 2 / Sangoku Senki 2 (ver. 103, 101, 100HK)</name>
+  </game>
+  <game>
+    <path>./kov2104.zip</path>
+    <name>Knights of Valour 2 / Sanguo Zhan Ji 2 / Sangoku Senki 2 (ver. 104, 102, 100HK)</name>
+  </game>
+  <game>
+    <path>./kov2106.zip</path>
+    <name>Knights of Valour 2 / Sanguo Zhan Ji 2 / Sangoku Senki 2 (ver. 106, 102, 100HK)</name>
+  </game>
+  <game>
+    <path>./kov2dzxx.zip</path>
+    <name>Knights of Valour 2 - Dou Zhuan Xing Xuan (Hack, ver.110)</name>
+  </game>
+  <game>
+    <path>./kov2p.zip</path>
+    <name>Knights of Valour 2 Plus - Nine Dragons / Sanguo Zhan Ji 2 Qunxiong Zhengba / Sanguo Zhan Ji 2 Feilong Zai Tian / Sangoku Senki Busyou Souha (ver. M205XX, 200, 100CN)</name>
+  </game>
+  <game>
+    <path>./kov2p200.zip</path>
+    <name>Knights of Valour 2 Plus - Nine Dragons / Sanguo Zhan Ji 2 Qunxiong Zhengba / Sanguo Zhan Ji 2 Feilong Zai Tian / Sangoku Senki Busyou Souha (ver. M200XX, 200, 100CN)</name>
+  </game>
+  <game>
+    <path>./kov2p202.zip</path>
+    <name>Knights of Valour 2 Plus - Nine Dragons / Sanguo Zhan Ji 2 Qunxiong Zhengba / Sanguo Zhan Ji 2 Feilong Zai Tian / Sangoku Senki Busyou Souha (ver. M202XX, 200, 100CN)</name>
+  </game>
+  <game>
+    <path>./kov2p203.zip</path>
+    <name>Knights of Valour 2 Plus - Nine Dragons / Sanguo Zhan Ji 2 Qunxiong Zhengba / Sanguo Zhan Ji 2 Feilong Zai Tian / Sangoku Senki Busyou Souha (ver. M203XX, 200, 100CN)</name>
+  </game>
+  <game>
+    <path>./kov2p204.zip</path>
+    <name>Knights of Valour 2 Plus - Nine Dragons / Sanguo Zhan Ji 2 Qunxiong Zhengba / Sanguo Zhan Ji 2 Feilong Zai Tian / Sangoku Senki Busyou Souha (ver. M204XX, 200, 100CN)</name>
+  </game>
+  <game>
+    <path>./kov2pemp.zip</path>
+    <name>Knights of Valour 2 Plus - Extend Magic Plus (Hack)</name>
+  </game>
+  <game>
+    <path>./kov2pfwll.zip</path>
+    <name>San Guo Zhan Ji 2 - Feng Wu Long Yin (ver. 205S, Hack of San Guo Zhan Ji 2 - Qun Xiong Zheng Ba)</name>
+  </game>
+  <game>
+    <path>./kov2pfwlys.zip</path>
+    <name>San Guo Zhan Ji 2 - Feng Wu Long Yin (ver. S0709, Hack of San Guo Zhan Ji 2 - Qun Xiong Zheng Ba)</name>
+  </game>
+  <game>
+    <path>./kov2pshjz.zip</path>
+    <name>Knights of Valour 2 Plus - Shuang Han Jiu Zhou (Hack)</name>
+  </game>
+  <game>
+    <path>./kov2pshpd.zip</path>
+    <name>Knights of Valour 2 Plus - Xie Feng Tian Chi (Hack)</name>
+  </game>
+  <game>
+    <path>./kovassge.zip</path>
+    <name>Ao Shi San Guo (bootleg of Knights of Valour Super Heroes Plus, V202CN, encrypted)</name>
+  </game>
+  <game>
+    <path>./kovassgn.zip</path>
+    <name>Ao Shi San Guo (bootleg of Knights of Valour Super Heroes Plus, V202CN, encrypted, newer)</name>
+  </game>
+  <game>
+    <path>./kovfyzq4in1.zip</path>
+    <name>Feng Yun 4 in 1 (multi-game cart, bootleg of Knights of Valour Super Heroes, V100CN, V200CN)</name>
+  </game>
+  <game>
+    <path>./kovlsyx.zip</path>
+    <name>Sanguo Zhan Ji - Luan Shi Ying Xiong</name>
+  </game>
+  <game>
+    <path>./kovlsyxqszl.zip</path>
+    <name>Luan Shi Ying Xiong - Qiu Sheng Zhi Lu (hack of Knights of Valour Super Heroes Plus, ver. 500)</name>
+  </game>
+  <game>
+    <path>./kovlsyxqxzl.zip</path>
+    <name>Luan Shi Ying Xiong - Qun Xiong Zhu Lu (hack of Knights of Valour Super Heroes Plus, ver. 500)</name>
+  </game>
+  <game>
+    <path>./kovlsyxqxzlp.zip</path>
+    <name>Luan Shi Ying Xiong - Qun Xiong Zhu Lu Plus (hack of Knights of Valour Super Heroes Plus, ver. 500)</name>
+  </game>
+  <game>
+    <path>./kovp12dw.zip</path>
+    <name>Knights of Valour Plus 2012 - Warriors</name>
+  </game>
+  <game>
+    <path>./kovp12em.zip</path>
+    <name>Knights of Valour Plus 2012 - Nightmare</name>
+  </game>
+  <game>
+    <path>./kovphsqj.zip</path>
+    <name>Sanguo Zhan Ji - Heng Sao Qian Jun (Hack)</name>
+  </game>
+  <game>
+    <path>./kovplus.zip</path>
+    <name>Knights of Valour Plus / San Guo Zhan Ji - Zheng Zong Plus / Sangoku Senki Masamune Plus (ver. 119, set 1)</name>
+  </game>
+  <game>
+    <path>./kovplus20tx.zip</path>
+    <name>Knights of Valour Plus - Qun Xiong Luan Wu 2020</name>
+  </game>
+  <game>
+    <path>./kovplusa.zip</path>
+    <name>Knights of Valour Plus / San Guo Zhan Ji - Zheng Zong Plus / Sangoku Senki Masamune Plus (ver. 119, set 2)</name>
+  </game>
+  <game>
+    <path>./kovplusbl.zip</path>
+    <name>Knights of Valour Plus / San Guo Zhan Ji - Zeng Zong Plus/ Sangoku Senki Masamune Plus (bootleg, V117CN?)</name>
+  </game>
+  <game>
+    <path>./kovplusq.zip</path>
+    <name>Knights of Valour Plus - New Biography of Heroes (V120)</name>
+  </game>
+  <game>
+    <path>./kovptstd.zip</path>
+    <name>Sanguo Zhan Ji - Zhen Tun Shi Tian Di (Hack)</name>
+  </game>
+  <game>
+    <path>./kovpxba.zip</path>
+    <name>Sanguo Zhan Ji - Xiao Bing Zheng Ba (Ver.A, Hack)</name>
+  </game>
+  <game>
+    <path>./kovpxbb.zip</path>
+    <name>Sanguo Zhan Ji - Xiao Bing Zheng Ba (Ver.B, Hack)</name>
+  </game>
+  <game>
+    <path>./kovqhsgs.zip</path>
+    <name>Quan Huang San Guo Te Bie Ban (bootleg of Knights of Valour Super Heroes, V303CN, Nov 21 2008 19:03:49, set 1)</name>
+  </game>
+  <game>
+    <path>./kovqhsgsa.zip</path>
+    <name>Quan Huang San Guo Te Bie Ban (bootleg of Knights of Valour Super Heroes, V303CN, Nov 21 2008 19:03:49, set 2)</name>
+  </game>
+  <game>
+    <path>./kovqhsgsd.zip</path>
+    <name>Quan Huang San Guo Te Bie Ban (bootleg of Knights of Valour Super Heroes, V303CN, Nov 21 2008 19:03:49, unencrypted)</name>
+  </game>
+  <game>
+    <path>./kovsgqyz.zip</path>
+    <name>San Guo Qun Ying Zhuan - Zheng Zong Plus (bootleg of Knights of Valour Plus, set 1)</name>
+  </game>
+  <game>
+    <path>./kovsgqyza.zip</path>
+    <name>San Guo Qun Ying Zhuan - Zheng Zong Plus (bootleg of Knights of Valour Plus, set 2)</name>
+  </game>
+  <game>
+    <path>./kovsgqyzb.zip</path>
+    <name>San Guo Qun Ying Zhuan - Zheng Zong Plus (bootleg of Knights of Valour Plus, set 3)</name>
+  </game>
+  <game>
+    <path>./kovsgqyzc.zip</path>
+    <name>San Guo Qun Ying Zhuan - Zheng Zong Plus (bootleg of Knights of Valour Plus, set 4)</name>
+  </game>
+  <game>
+    <path>./kovsgqyzd.zip</path>
+    <name>San Guo Qun Ying Zhuan - Zheng Zong Plus (bootleg of Knights of Valour Plus, set 5)</name>
+  </game>
+  <game>
+    <path>./kovsh.zip</path>
+    <name>Knights of Valour Super Heroes / San Guo Zhan Ji - Feng Yun Zai Qi / Sangoku Senki Super Heroes (ver. 104, CN)</name>
+  </game>
+  <game>
+    <path>./kovsh100.zip</path>
+    <name>Knights of Valour Super Heroes / San Guo Zhan Ji - Feng Yun Zai Qi / Sangoku Senki Super Heroes (ver. 100, CN)</name>
+  </game>
+  <game>
+    <path>./kovsh101.zip</path>
+    <name>Knights of Valour Super Heroes / San Guo Zhan Ji - Feng Yun Zai Qi / Sangoku Senki Super Heroes (ver. 101, CN)</name>
+  </game>
+  <game>
+    <path>./kovsh102.zip</path>
+    <name>Knights of Valour Super Heroes / San Guo Zhan Ji - Feng Yun Zai Qi / Sangoku Senki Super Heroes (ver. 102, CN)</name>
+  </game>
+  <game>
+    <path>./kovsh103.zip</path>
+    <name>Knights of Valour Super Heroes / San Guo Zhan Ji - Feng Yun Zai Qi / Sangoku Senki Super Heroes (ver. 103, CN)</name>
+  </game>
+  <game>
+    <path>./kovshbl.zip</path>
+    <name>Knights of Valour Superheroes / Sangoku Senki Superheroes (bootleg, V104CN)</name>
+  </game>
+  <game>
+    <path>./kovshdf.zip</path>
+    <name>Knights of Valour Superheroes / Sangoku Senki Superheroes - Dungeons &amp; Warriors (Hack)</name>
+  </game>
+  <game>
+    <path>./kovshmg.zip</path>
+    <name>Knights of Valour Superheroes / Sangoku Senki Superheroes - Muggle Legend (Hack)</name>
+  </game>
+  <game>
+    <path>./kovshp.zip</path>
+    <name>Knights of Valour Super Heroes Plus / San Guo Zhan Ji - Luan Shi Xiao Xiong (ver. 101)</name>
+  </game>
+  <game>
+    <path>./kovshp100.zip</path>
+    <name>Knights of Valour Super Heroes Plus / San Guo Zhan Ji - Luan Shi Xiao Xiong (ver. 100)</name>
+  </game>
+  <game>
+    <path>./kovshp101.zip</path>
+    <name>Knights of Valour Super Heroes Plus / San Guo Zhan Ji - Luan Shi Xiao Xiong (ver. 101, Chinese Board)</name>
+  </game>
+  <game>
+    <path>./kovshpd3dw.zip</path>
+    <name>Luan Shi Ying Xiong - Qun Xiong Zhu Lu Wu Shuang Edition (Hack, ver. 500)</name>
+  </game>
+  <game>
+    <path>./kovshpqszl.zip</path>
+    <name>Knights of Valour Super Heroes Plus (The Road to Survival True King, ver. 500)</name>
+  </game>
+  <game>
+    <path>./kovshpqszltw.zip</path>
+    <name>Knights of Valour Super Heroes Plus (The Road to Survival True King Tian Wang, ver. 500)</name>
+  </game>
+  <game>
+    <path>./kovshpzqhl.zip</path>
+    <name>Knights of Valour Super Heroes Plus (The Best Firepower In 2020, 2020-02-06)</name>
+  </game>
+  <game>
+    <path>./kovshszl.zip</path>
+    <name>Knights of Valour Superheroes / Sangoku Senki Superheroes - The Road Beyond the Gods (Hack)</name>
+  </game>
+  <game>
+    <path>./kovshxsh.zip</path>
+    <name>Sangoku Senki Super Heroes - Evil &amp; Darkness Plus (Hack)</name>
+  </game>
+  <game>
+    <path>./kovytzyce.zip</path>
+    <name>Knights of Valour Super Heroes / Yi Tong Zhong Yuan Qing Ban (2020-A, hack)</name>
+  </game>
+  <game>
+    <path>./kovytzyws.zip</path>
+    <name>Knights of Valour Super Heroes / Yi Tong Zhong Yuan Wu Shuang Ban (2019-0, hack)</name>
+  </game>
+  <game>
+    <path>./martmast.zip</path>
+    <name>Martial Masters / Xing Yi Quan (ver. 104, 102, 102US)</name>
+  </game>
+  <game>
+    <path>./martmast102c.zip</path>
+    <name>Martial Masters / Xing Yi Quan (ver. 102, 101, 101CN)</name>
+  </game>
+  <game>
+    <path>./martmast103c.zip</path>
+    <name>Martial Masters / Xing Yi Quan (ver. 103, 102, 101CN)</name>
+  </game>
+  <game>
+    <path>./martmast104c.zip</path>
+    <name>Martial Masters / Xing Yi Quan (ver. 104, 102, 101CN)</name>
+  </game>
+  <game>
+    <path>./olds.zip</path>
+    <name>Oriental Legend Super / Xiyou Shi E Zhuan Super (ver. 101, Korean Board)</name>
+  </game>
+  <game>
+    <path>./olds100.zip</path>
+    <name>Oriental Legend Special / Xiyou Shi E Zhuan Super (ver. 100, set 1)</name>
+  </game>
+  <game>
+    <path>./olds100a.zip</path>
+    <name>Oriental Legend Special / Xiyou Shi E Zhuan Super (ver. 100, set 2)</name>
+  </game>
+  <game>
+    <path>./olds103t.zip</path>
+    <name>Xiyou Shi E Zhuan Super (ver. 103, China, Tencent) (unprotected)</name>
+  </game>
+  <game>
+    <path>./oldsdsgl.zip</path>
+    <name>Oriental Legend Special - Da Sheng Gui Lai (Hack)</name>
+  </game>
+  <game>
+    <path>./oldsmx.zip</path>
+    <name>Xiyou Shi E Zhuan Super - Meng Xun Ling Shan (Hack)</name>
+  </game>
+  <game>
+    <path>./pgemeni.zip</path>
+    <name>P-GeMeni (060123)</name>
+  </game>
+  <game>
+    <path>./pgm3in1.zip</path>
+    <name>Shanliang San He Yi (Flash 3-in-1) (V102 08/23/04 13:03:26)</name>
+  </game>
+  <game>
+    <path>./pgm3in1c100.zip</path>
+    <name>Shanliang San He Yi (Flash 3-in-1) (V100 07/13/04 12:09:20)</name>
+  </game>
+  <game>
+    <path>./pgmdemo.zip</path>
+    <name>Chaos (PGM Demo)</name>
+  </game>
+  <game>
+    <path>./pgmfrog.zip</path>
+    <name>Frog Feast (PGM)</name>
+  </game>
+  <game>
+    <path>./photoy2k.zip</path>
+    <name>Photo Y2K / Chaoji Bi Yi Bi / Dajia Lai Zhao Cha / Real and Fake (ver. 105)</name>
+  </game>
+  <game>
+    <path>./photoy2k102j.zip</path>
+    <name>Photo Y2K / Chaoji Bi Yi Bi / Dajia Lai Zhao Cha / Real and Fake (ver. 102, Japanese Board)</name>
+  </game>
+  <game>
+    <path>./photoy2k103j.zip</path>
+    <name>Photo Y2K / Chaoji Bi Yi Bi / Dajia Lai Zhao Cha / Real and Fake (ver. 103, Japanese Board)</name>
+  </game>
+  <game>
+    <path>./photoy2k104.zip</path>
+    <name>Photo Y2K / Chaoji Bi Yi Bi / Dajia Lai Zhao Cha / Real and Fake (ver. 104)</name>
+  </game>
+  <game>
+    <path>./py2k2.zip</path>
+    <name>Photo Y2K 2 / Chaoji Bi Yi Bi 2 / Dajia Lai Zhao Cha 2 / Real and Fake 2 Photo Y2K (M101XX 05/25/01 11:02:54)</name>
+  </game>
+  <game>
+    <path>./py2k2100.zip</path>
+    <name>Photo Y2K 2 / Chaoji Bi Yi Bi 2 / Dajia Lai Zhao Cha 2 / Real and Fake 2 Photo Y2K (ver. 100, Japanese Board)</name>
+  </game>
+  <game>
+    <path>./svg.zip</path>
+    <name>S.V.G. - Spectral vs Generation / Sheng Mo Shiji (M68k label V200) (ARM label V200, ROM 10/11/05 S.V.G V201)</name>
+  </game>
+  <game>
+    <path>./svgpcb.zip</path>
+    <name>S.V.G. - Spectral vs Generation / Sheng Mo Shiji (M68k label V100JP) (ARM label V100JP, ROM 05/12/05 S.V.G V100) (Japan, JAMMA PCB)</name>
+  </game>
+</gameList>

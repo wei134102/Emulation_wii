@@ -1,0 +1,4 @@
+fonttools>=4.50,<5
+# Optional fallback if external/pypinyin is not initialized:
+pypinyin>=0.50,<1
+Pillow>=10,<13

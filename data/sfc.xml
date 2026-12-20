@@ -1,0 +1,4 @@
+<gameList>
+  <game><path>./Zelda3-demo.sfc</path><name>The Legend of Zelda: A Link to the Past</name></game>
+  <game><path>./Metroid-demo.sfc</path><name>Super Metroid</name></game>
+</gameList>

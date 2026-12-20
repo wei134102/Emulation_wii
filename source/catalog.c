@@ -1,0 +1,140 @@
+#include "catalog.h"
+#include "title_initials.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+static char *split(char **p, char delimiter) {
+    char *start = *p;
+    if (!start) return NULL;
+    char *end = strchr(start, delimiter);
+    if (end) *end++ = '\0';
+    *p = end;
+    return start;
+}
+
+static bool load_catalog(Catalog *out, char *text, bool cache) {
+    *out = (Catalog){0};
+    if (!text) return false;
+    char *next = text;
+    const char *magic = split(&next, '\n');
+    size_t expected = 0;
+    if (cache) {
+        const char prefix[] = "EWCACHE1\t";
+        if (strncmp(magic, prefix, sizeof(prefix) - 1) || !next) goto bad;
+        const char *n = magic + sizeof(prefix) - 1;
+        if (!*n) goto bad;
+        for (; *n; ++n) {
+            if (*n < '0' || *n > '9') goto bad;
+            expected = 10 * expected + (size_t)(*n - '0');
+            if (expected > CATALOG_MAX) goto bad;
+        }
+    } else if (strcmp(magic, CATALOG_MAGIC) != 0) goto bad;
+    size_t capacity = 0, count = 0;
+    Game *games = NULL;
+    while (next && *next) {
+        char *line = split(&next, '\n');
+        if (!*line) continue;
+        const size_t limits[] = {24, 192, 96, 192, 96, 256, 256, 512};
+        if (cache && !next) goto bad_rows;
+        char *f[8];
+        for (unsigned i = 0; i < 8; ++i) {
+            f[i] = split(&line, '\t');
+            const size_t cap = cache && (i == 1 || i == 4) ? 512 : limits[i];
+            if (!f[i] || strlen(f[i]) >= cap) goto bad_rows;
+        }
+        RomStatus status = ROM_NO_STATUS;
+        if (cache) {
+            if (!line || strlen(line) != 1 || *line < '0' || *line > '0' + ROM_ISSUE) goto bad_rows;
+            status = (RomStatus)(*line - '0');
+            line = NULL;
+        }
+        if (line || !*f[0] || !*f[1] || !*f[7] || count == CATALOG_MAX) goto bad_rows;
+        if (capacity == count) {
+            size_t new_cap = capacity ? 2 * capacity : 64;
+            if (new_cap > CATALOG_MAX) new_cap = CATALOG_MAX;
+            Game *tmp = realloc(games, new_cap * sizeof(*games));
+            if (!tmp) goto bad_rows;
+            games = tmp;
+            capacity = new_cap;
+        }
+        games[count++] = (Game){f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], status};
+    }
+    if (cache ? count != expected : count == 0) goto bad_rows;
+    *out = (Catalog){text, games, count, NULL};
+    return true;
+
+bad_rows:
+    free(games);
+bad:
+    free(text);
+    return false;
+}
+
+bool catalog_load(Catalog *out, char *text) { return load_catalog(out, text, false); }
+bool catalog_load_cache(Catalog *out, char *text) { return load_catalog(out, text, true); }
+
+bool catalog_write_cache(FILE *stream, const Catalog *c) {
+    if (fprintf(stream, "EWCACHE1\t%zu\n", c->count) < 0) return false;
+    for (size_t i = 0; i < c->count; ++i) {
+        const Game *g = &c->games[i];
+        if (fprintf(stream, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%d\n", g->system,
+                    g->title, g->edition, g->pinyin, g->initials, g->aliases,
+                    g->alias_keys, g->path, (int)g->status) < 0) return false;
+    }
+    return !ferror(stream);
+}
+
+void catalog_free(Catalog *c) {
+    free(c->games);
+    free(c->text);
+    free(c->scan_text);
+    *c = (Catalog){0};
+}
+
+static char fold(char c) {
+    return (c >= 'A' && c <= 'Z') ? (char)(c + ('a' - 'A')) : c;
+}
+
+static bool has(const char *field, const char *query) {
+    for (; *field; ++field) {
+        size_t i = 0;
+        while (query[i] && field[i] && fold(query[i]) == fold(field[i])) ++i;
+        if (!query[i]) return true;
+    }
+    return false;
+}
+
+static bool ascii_key_char(unsigned char c) {
+    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+}
+
+static bool match(const Game *g, const char *query, const char *key) {
+    if (!*query) return true;
+    if (has(g->title, query) || has(g->aliases, query)) return true;
+    if (!*key) return false;
+    if (has(g->pinyin, key) || has(g->initials, key) || has(g->alias_keys, key)) return true;
+    if (!*g->initials) {
+        char fallback[256];
+        title_initials(g->title, fallback, sizeof(fallback));
+        return has(fallback, key);
+    }
+    return false;
+}
+
+size_t catalog_search(const Catalog *c, const char *query, const char *system, size_t *indices) {
+    char key[128];
+    size_t n = 0;
+    for (const unsigned char *p = (const unsigned char *)query; *p && n < sizeof(key) - 1; ++p) {
+        if (*p >= 128) { n = 0; break; } // Do not turn a Chinese query into an unrelated ASCII match.
+        if (ascii_key_char(*p)) key[n++] = fold((char)*p);
+    }
+    key[n] = '\0';
+
+    size_t top = 0;
+    for (size_t i = 0; i < c->count; ++i) {
+        const Game *g = &c->games[i];
+        if ((!system || strcmp(system, g->system) == 0) && match(g, query, key)) indices[top++] = i;
+    }
+    return top;
+}

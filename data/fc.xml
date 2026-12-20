@@ -1,0 +1,4 @@
+<gameList>
+  <game><path>./Zelda-demo.nes</path><name>The Legend of Zelda</name><region>USA</region></game>
+  <game><path>./Mario-demo.nes</path><name>Super Mario Bros.</name></game>
+</gameList>

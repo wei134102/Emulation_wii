@@ -1,0 +1,1711 @@
+#include <errno.h>
+#include <fat.h>
+#include <dirent.h>
+#include <gccore.h>
+#include <ogc/conf.h>
+#include <ogc/lwp_watchdog.h>
+#include <grrlib.h>
+#include <wiiuse/wpad.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <strings.h>
+#include <wchar.h>
+
+#include "catalog.h"
+#include "arcade_marks.h"
+#include "rom_scan.h"
+#include "launcher_config.h"
+#include "assets.h"
+#include "navigation.h"
+#include "text_fit.h"
+#include "diag.h"
+#include "chain.h"
+#ifdef EW_CHANNEL_SCAN_TEST
+#include "channel_candidates.h"
+#include <malloc.h>
+#include <ogc/es.h>
+#define CHANNEL_RECORD DATA_DIR "return-candidate.txt"
+#endif
+#ifdef EW_RETURN_HANDOFF
+#include "return_policy.h"
+#include <ogc/ios.h>
+#define RETURN_DISABLED_FILE DATA_DIR "return-disabled.flag"
+#endif
+
+#if defined(EW_HARDWARE_RETURN_TEST)
+#include "hardware_test_paths.h"
+#define DATA_DIR EW_HW_TEST_DIR
+#define PGM_BOOT_DOL "sd:/apps/ew_fbneo_pgm_multi_batch/boot.dol"
+#elif defined(EW_INPUT_SCAN_TEST)
+#define DATA_DIR "sd:/apps/emulation_wii_input_test/"
+#define PGM_BOOT_DOL "sd:/apps/ew_fbneo_pgm_multi_batch/boot.dol"
+#elif defined(EW_PGM_BATCH_TEST)
+#define DATA_DIR "sd:/apps/emulation_wii_pgm_test/"
+#define PGM_BOOT_DOL "sd:/apps/ew_fbneo_pgm_multi_batch/boot.dol"
+#else
+#define DATA_DIR "sd:/apps/emulation_wii/"
+#define PGM_BOOT_DOL DATA_DIR "cores/fbalpha2012_pgm_libretro_wii.dol"
+#endif
+#define ROM_ROOT "sd:/roms/"
+#define SCAN_MANUAL DATA_DIR "scan-manual.flag"
+#define ARCADE_MARK_FILE DATA_DIR "arcade-status.tsv"
+#define ARCADE_MARK_TEMP DATA_DIR "arcade-status.tmp"
+#define ARCADE_MARK_BACKUP DATA_DIR "arcade-status.bak"
+#define SCAN_CACHE DATA_DIR "scan-cache.tsv"
+#define SCAN_CACHE_PREV DATA_DIR "scan-cache.bak"
+#define SCAN_CACHE_TEMP DATA_DIR "scan-cache.tmp"
+#define TEXT_LIMIT (12u * 1024u * 1024u)
+#define FONT_LIMIT (16u * 1024u * 1024u)
+#define ROWS 6
+#define INFO_LIMIT 4096
+#define INFO_PAGE_LINES 5
+#define INFO_WIDTH 305
+#define INFO_SIZE 16
+#define INFO_MAX_LINE 96
+#define COVER_W 160
+#define COVER_H 208
+#define BACK_W 320
+#define BACK_H 240
+enum { BG, PANEL, FOCUS, EDGE, LIGHT, MUTED, COLOR_COUNT };
+static const u32 default_colors[COLOR_COUNT] = {
+    0x111b29ff, 0x233449ff, 0x295665ff, 0x7ee4cbff, 0xf5faffff, 0xb9cdd9ff
+};
+static const u32 rack_colors[COLOR_COUNT] = {
+    0x101723ff, 0x202e3fff, 0x394354ff, 0xffd477ff, 0xf6eee0ff, 0xbcc7d4ff
+};
+static u32 colors[COLOR_COUNT];
+static GRRLIB_texImg *cover, *backdrop;
+enum { THEME_DEFAULT, THEME_RACK, THEME_CUSTOM };
+static unsigned current_theme;
+static const char *const theme_names[] = {"默认主题", "复古机架", "自定义主题"};
+#define THEME_FILE DATA_DIR "theme-choice.txt"
+#define THEME_TEMP DATA_DIR "theme-choice.tmp"
+#define THEME_BACKUP DATA_DIR "theme-choice.bak"
+static size_t cover_index = (size_t)-1;
+static bool cover_ready, widescreen;
+static const unsigned char *const demo_covers[] = {cover_0, cover_1, cover_2, cover_3, cover_4, NULL};
+
+static const char keyboard[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+static const char *const systems[] = {NULL, "FC", "SFC", "GBA", "PGM", "PSIKYO"};
+static char query[26];
+static size_t selection, list_top, matches, system_idx, key_pos;
+static bool typing, details, fallback_warning, sample_mode;
+static Catalog catalogue;
+static ArcadeMarks arcade_marks;
+static bool mark_menu;
+static unsigned mark_choice;
+static const char *mark_note;
+static const RomStatus mark_choices[] = {ROM_NO_STATUS, ROM_UNVERIFIED, ROM_WII_OK, ROM_ISSUE};
+
+static size_t *results;
+static GRRLIB_ttfFont *font;
+static unsigned char *custom_font;
+static Diag debug_log;
+static bool sd_mounted, via_entry;
+static bool scan_menu, scan_auto = true;
+enum { SETTINGS_CLOSED, SETTINGS_INDEX, SETTINGS_THEME, SETTINGS_ABOUT };
+static unsigned settings_view, settings_page, settings_row, theme_row;
+static const char *theme_note;
+static unsigned scan_choice;
+static char scan_message[132];
+static RomScanProgress scan_counts = {.current = -1};
+static bool scan_running, scan_counts_visible;
+static u64 scan_progress_tick;
+static void draw_scan_settings(void);
+static char *launcher_config;
+static const char *launch_error;
+static char *info_data;
+static const char *info_fields[5];
+static wchar_t info_text[INFO_LIMIT + 1];
+static struct { u16 start, len; } info_lines[INFO_LIMIT];
+static size_t info_count, info_page;
+
+static u64 start_ticks;
+
+static void checkpoint(const char *event, const char *detail) {
+    if (debug_log.path)
+        diag_write(&debug_log, (unsigned)ticks_to_millisecs(gettime() - start_ticks), event, detail);
+}
+
+static unsigned char *read_asset(const char *name, size_t limit, size_t *length) {
+    FILE *file = fopen(name, "rb");
+    if (!file) return NULL;
+    if (fseek(file, 0, SEEK_END) != 0) goto bad;
+    long size = ftell(file);
+    if (size <= 0 || (unsigned long)size > limit || fseek(file, 0, SEEK_SET) != 0) goto bad;
+    unsigned char *p = malloc((size_t)size + 1);
+    if (!p) goto bad;
+    if (fread(p, 1, (size_t)size, file) != (size_t)size) { free(p); goto bad; }
+    fclose(file);
+    p[size] = 0;
+    *length = (size_t)size;
+    return p;
+bad:
+    fclose(file);
+    return NULL;
+}
+
+static GRRLIB_texImg *new_texture(unsigned w, unsigned h) {
+    GRRLIB_texImg *t = GRRLIB_CreateEmptyTexture(w, h);
+    if (t && !t->data) {
+        GRRLIB_FreeTexture(t);
+        return NULL;
+    }
+    return t;
+}
+
+static bool apply_theme(unsigned choice) {
+    GRRLIB_texImg *image = NULL;
+    u32 palette[COLOR_COUNT];
+    memcpy(palette, choice == THEME_RACK ? rack_colors : default_colors, sizeof(palette));
+    if (choice == THEME_CUSTOM) {
+        const size_t head = 4 + 4 * COLOR_COUNT, pixels = BACK_W * BACK_H * 4;
+        size_t length;
+        unsigned char *data = read_asset(DATA_DIR "theme.ewt", head + pixels, &length);
+        if (!data) return false;
+        if ((length != head && length != head + pixels) || memcmp(data, "EWT1", 4)) {
+            free(data);
+            return false;
+        }
+        for (size_t i = 0; i < COLOR_COUNT; ++i) {
+            const unsigned char *v = data + 4 + i * 4;
+            palette[i] = ((u32)v[0] << 24) | ((u32)v[1] << 16) | ((u32)v[2] << 8) | 255u;
+        }
+        if (length == head + pixels) {
+            image = new_texture(BACK_W, BACK_H);
+            if (!image) { free(data); return false; }
+            memcpy(image->data, data + head, pixels);
+            GRRLIB_FlushTex(image);
+        }
+        free(data);
+    }
+    GX_DrawDone();
+    if (backdrop) GRRLIB_FreeTexture(backdrop);
+    backdrop = image;
+    current_theme = choice;
+    memcpy(colors, palette, sizeof(palette));
+    checkpoint("THEME", choice == THEME_RACK ? "retro rack" : choice == THEME_CUSTOM ?
+               (image ? "custom backdrop" : "custom palette") : "default");
+    return true;
+}
+
+static int read_theme_choice(const char *path) {
+    size_t length;
+    unsigned char *record = read_asset(path, 2, &length);
+    if (!record) return -1;
+    int choice = length == 2 && record[1] == '\n' && record[0] >= '0' &&
+                 record[0] <= '2' ? record[0] - '0' : -1;
+    free(record);
+    return choice;
+}
+
+static void load_theme(void) {
+    int choice = read_theme_choice(THEME_FILE);
+    if (choice < 0) choice = read_theme_choice(THEME_BACKUP);
+    // With no saved preference, preserve the previous theme.ewt behavior.
+    if (!apply_theme(choice < 0 ? THEME_CUSTOM : (unsigned)choice))
+        apply_theme(THEME_DEFAULT);
+}
+
+static bool save_theme_choice(unsigned choice) {
+    if (!sd_mounted) return false;
+    FILE *f = fopen(THEME_TEMP, "wb");
+    if (!f) return false;
+    const int written = fprintf(f, "%u\n", choice);
+    if (fclose(f) || written != 2) goto fail;
+    if (read_theme_choice(THEME_FILE) >= 0) {
+        if (remove(THEME_BACKUP) && errno != ENOENT) goto fail;
+        if (rename(THEME_FILE, THEME_BACKUP)) goto fail;
+    } else if (remove(THEME_FILE) && errno != ENOENT) goto fail;
+    if (rename(THEME_TEMP, THEME_FILE)) goto fail;
+    return true;
+fail:
+    remove(THEME_TEMP);
+    return false;
+}
+
+static bool safe_cover_path(const char *path) {
+    if (*path == '/') return false;
+    for (const char *p = path; *p;) {
+        const char *start = p;
+        for (; *p && *p != '/'; ++p)
+            if ((unsigned char)*p < 32 || *p == ':' || *p == '\\') return false;
+        if (p == start || (p - start == 1 && *start == '.') ||
+            (p - start == 2 && start[0] == '.' && start[1] == '.')) return false;
+        if (*p && !*++p) return false;
+    }
+    return *path != 0;
+}
+
+static void update_cover(size_t index) {
+    if (index == cover_index) return;
+    cover_index = index;
+    cover_ready = false;
+    if (!cover) return;
+    const size_t pixels = COVER_W * COVER_H * 4;
+    if (sample_mode) {
+        if (index < sizeof(demo_covers) / sizeof(*demo_covers) && demo_covers[index]) {
+            memcpy(cover->data, demo_covers[index], pixels);
+            cover_ready = true;
+        }
+    } else if (safe_cover_path(catalogue.games[index].path)) {
+        char file[576];
+        snprintf(file, sizeof(file), DATA_DIR "covers/%s.gx", catalogue.games[index].path);
+        FILE *in = fopen(file, "rb");
+        if (in) {
+            cover_ready = fread(cover->data, 1, pixels, in) == pixels && fgetc(in) == EOF && !ferror(in);
+            fclose(in);
+        }
+    }
+    if (cover_ready) {
+        GRRLIB_FlushTex(cover);
+        GX_InvalidateTexAll();
+    }
+}
+
+static bool scan_root_ready(void) {
+    DIR *root = opendir(ROM_ROOT);
+    if (!root) return false;
+    closedir(root);
+    return true;
+}
+
+static void report_scan_progress(const RomScanProgress *progress) {
+    scan_counts = *progress;
+    const u64 now = gettime();
+    if (font && ticks_to_millisecs(now - scan_progress_tick) >= 160u) {
+        scan_progress_tick = now;
+        draw_scan_settings();
+    }
+}
+
+static size_t scan_roms(Catalog *c) {
+    checkpoint("SCAN", "begin");
+    scan_counts = (RomScanProgress){.current = -1};
+    scan_counts_visible = scan_running = true;
+    scan_progress_tick = gettime();
+    if (font) draw_scan_settings();
+    const size_t added = rom_scan_merge_progress(c, ROM_ROOT, report_scan_progress);
+    scan_running = false;
+    char status[128];
+    snprintf(status, sizeof(status), "%zu new ROMs", added);
+    checkpoint("SCAN", status);
+    snprintf(status, sizeof(status), "FC=%zu SFC=%zu GBA=%zu PGM=%zu PSIKYO=%zu entries=%zu",
+             scan_counts.found[SCAN_FC], scan_counts.found[SCAN_SFC], scan_counts.found[SCAN_GBA],
+             scan_counts.found[SCAN_PGM], scan_counts.found[SCAN_PSIKYO], scan_counts.entries);
+    checkpoint("SCAN_COUNTS", status);
+    return added;
+}
+
+static bool preserve_list(const Catalog *c) {
+    FILE *f = fopen(SCAN_CACHE_TEMP, "wb");
+    if (!f) return false;
+    const bool wrote = catalog_write_cache(f, c);
+    const int closed = fclose(f);
+    if (!wrote || closed) goto failed;
+    /* FAT rename may not replace existing files. Keep the last good list on interruption. */
+    FILE *current = fopen(SCAN_CACHE, "rb");
+    const bool had_current = current != NULL;
+    if (had_current) {
+        fclose(current);
+        if (remove(SCAN_CACHE_PREV) && errno != ENOENT) goto failed;
+        if (rename(SCAN_CACHE, SCAN_CACHE_PREV)) goto failed;
+    }
+    if (!rename(SCAN_CACHE_TEMP, SCAN_CACHE)) return true;
+    if (had_current) (void)rename(SCAN_CACHE_PREV, SCAN_CACHE);
+failed:
+    (void)remove(SCAN_CACHE_TEMP);
+    return false;
+}
+
+static bool read_cached_list(Catalog *c, const char *path) {
+    size_t len;
+    char *text = (char *)read_asset(path, TEXT_LIMIT, &len);
+    return text && catalog_load_cache(c, text);
+}
+
+static bool read_base_list(Catalog *c, bool *invalid) {
+    size_t len;
+    char *text = (char *)read_asset(DATA_DIR "catalog.tsv", TEXT_LIMIT, &len);
+    if (!text) { *invalid = false; return false; }
+    const bool loaded = catalog_load(c, text);
+    *invalid = !loaded;
+    return loaded;
+}
+
+static void load_ui_font(void) {
+    size_t len;
+    if (font) return;
+    custom_font = read_asset(DATA_DIR "font.ttf", FONT_LIMIT, &len);
+    if (custom_font) font = GRRLIB_LoadTTF(custom_font, (s32)len);
+    if (!font) font = GRRLIB_LoadTTF(demo_font, (s32)sizeof(demo_font));
+}
+
+static bool load_catalogue(void) {
+    size_t len = 0;
+    sd_mounted = fatInitDefault();
+    if (sd_mounted) {
+        diag_open(&debug_log, DATA_DIR "debug.enable", DATA_DIR "debug.log");
+        checkpoint("SESSION", "Emulation Wii " EMU_VERSION);
+        checkpoint("VIDEO", widescreen ? "ready widescreen" : "ready standard");
+        checkpoint("SD", "mounted");
+        if (via_entry) checkpoint("ENTRY", "separate SD launcher");
+        load_theme();
+        if (arcade_marks_load(&arcade_marks, ARCADE_MARK_FILE, ARCADE_MARK_BACKUP))
+            checkpoint("MARK", "loaded overrides");
+        launcher_config = (char *)read_asset(DATA_DIR "emulators.cfg", 4096, &len);
+        FILE *manual = fopen(SCAN_MANUAL, "rb");
+        if (manual) { fclose(manual); scan_auto = false; }
+        bool cached = !scan_auto && (read_cached_list(&catalogue, SCAN_CACHE) ||
+                                      read_cached_list(&catalogue, SCAN_CACHE_PREV));
+        bool loaded = cached || read_base_list(&catalogue, &fallback_warning);
+        if (cached) checkpoint("CATALOG", "loaded saved scan list; automatic scan off");
+        else if (loaded) checkpoint("CATALOG", "custom catalog");
+        if (scan_auto && scan_root_ready()) {
+            load_ui_font();
+            (void)scan_roms(&catalogue);
+            loaded = loaded || catalogue.count;
+            if (loaded && !preserve_list(&catalogue)) checkpoint("SCAN", "cache write failed");
+        } else if (!scan_auto && !cached) checkpoint("CATALOG", "automatic scan off; no saved list");
+        if (loaded || !scan_auto) {
+            load_ui_font();
+            return font != NULL;
+        }
+    }
+
+    checkpoint("CATALOG", "built-in demo");
+    sample_mode = true;
+    const size_t size = sizeof(demo_catalogue);
+    char *demo = malloc(size + 1);
+    if (!demo) return false;
+    memcpy(demo, demo_catalogue, size);
+    demo[size] = 0;
+    if (!catalog_load(&catalogue, demo)) return false;
+    if (!font) font = GRRLIB_LoadTTF(demo_font, (s32)sizeof(demo_font));
+    return font != NULL;
+}
+
+// GRRLIB has a wide-text entrypoint: decode UTF-8 regardless of newlib locale.
+static void wide_text(const char *text, wchar_t *out, size_t cap) {
+    const unsigned char *s = (const unsigned char *)text;
+    size_t i = 0;
+    while (*s && i + 1 < cap) {
+        unsigned a = *s++, code = a, left = 0;
+        if ((a & 0xe0) == 0xc0) { code = a & 31; left = 1; }
+        else if ((a & 0xf0) == 0xe0) { code = a & 15; left = 2; }
+        else if ((a & 0xf8) == 0xf0) { code = a & 7; left = 3; }
+        else if (a >= 128) code = 0xfffd;
+        unsigned bytes = left;
+        while (left && (*s & 0xc0) == 0x80) {
+            code = (code << 6) | (*s++ & 63);
+            --left;
+        }
+        if (left || (bytes == 1 && code < 0x80) || (bytes == 2 && code < 0x800) ||
+            (bytes == 3 && code < 0x10000) || code > 0x10ffff ||
+            (code >= 0xd800 && code <= 0xdfff)) code = 0xfffd;
+        out[i++] = (wchar_t)code;
+    }
+    out[i] = L'\0';
+}
+
+static unsigned measure_label(const wchar_t *text, void *context) {
+    return GRRLIB_WidthTTFW(font, text, *(const unsigned *)context);
+}
+
+static void fit_wide(wchar_t *wide, unsigned size, unsigned maxw) {
+    (void)ew_fit_title(wide, maxw, measure_label, &size);
+}
+
+static void label(int x, int y, const char *text, unsigned size, u32 color, unsigned maxw) {
+    wchar_t wide[256];
+    wide_text(text, wide, sizeof(wide) / sizeof(*wide));
+    fit_wide(wide, size, maxw);
+    GRRLIB_PrintfTTFW(x, y, font, wide, size, color);
+}
+
+/* Only persistent catalogue titles go here; menu buffer labels remain uncached. */
+enum { TITLE_LAYOUT_COUNT = 32 };
+typedef struct {
+    const char *source;
+    unsigned size, limit, original;
+    wchar_t fitted[256];
+} TitleLayout;
+static TitleLayout title_layouts[TITLE_LAYOUT_COUNT];
+static unsigned next_title_layout;
+
+static const TitleLayout *layout_title(const char *title, unsigned size, unsigned limit) {
+    for (unsigned i = 0; i < TITLE_LAYOUT_COUNT; ++i) {
+        const TitleLayout *e = &title_layouts[i];
+        if (e->source == title && e->size == size && e->limit == limit) return e;
+    }
+    TitleLayout *e = &title_layouts[next_title_layout++ % TITLE_LAYOUT_COUNT];
+    e->source = title;
+    e->size = size;
+    e->limit = limit;
+    wide_text(title, e->fitted, sizeof(e->fitted) / sizeof(*e->fitted));
+    e->original = ew_fit_title(e->fitted, limit, measure_label, &size);
+    return e;
+}
+
+static void title_label(int x, int y, const char *title, unsigned size, u32 color, unsigned limit) {
+    GRRLIB_PrintfTTFW(x, y, font, layout_title(title, size, limit)->fitted, size, color);
+}
+
+/* Animate only the highlighted title, clipped before the platform label. */
+/* Status colors deliberately stay consistent across themes. */
+static bool arcade_editable(const Game *g) {
+    // New arcade cores opt in here; this never applies to console lists.
+    return g && (!strcmp(g->system, "PGM") || !strcmp(g->system, "PSIKYO"));
+}
+
+static RomStatus display_status(const Game *g) {
+    if (!arcade_editable(g)) return ROM_NO_STATUS;
+    const RomStatus mark = arcade_marks_get(&arcade_marks, g->path);
+    return mark ? mark : (g->status ? g->status : ROM_UNVERIFIED);
+}
+
+static const char *rom_status_label(RomStatus status) {
+    switch (status) {
+        case ROM_WII_OK: return "可玩";
+        case ROM_UNVERIFIED: return "待测";
+        case ROM_ISSUE: return "有问题";
+        default: return "";
+    }
+}
+static u32 rom_status_color(RomStatus status) {
+    return status == ROM_WII_OK ? 0x79eda7ffu :
+           status == ROM_ISSUE ? 0xff8585ffu : 0xffd377ffu;
+}
+
+static const char *marquee_title;
+static wchar_t marquee_wide[256];
+static unsigned marquee_overflow, marquee_last;
+static uint64_t marquee_start;
+
+static unsigned marquee_offset(void) {
+    if (!marquee_overflow) return 0;
+    enum { MARQUEE_PAUSE = 1200, MARQUEE_FRAME_MS = 67, MARQUEE_SPEED = 32 };
+    const unsigned travel = (marquee_overflow * 1000u + MARQUEE_SPEED - 1) / MARQUEE_SPEED;
+    const unsigned tick = ticks_to_millisecs(gettime() - marquee_start) % (MARQUEE_PAUSE + travel + 1000u);
+    if (tick < MARQUEE_PAUSE) return 0;
+    if (tick - MARQUEE_PAUSE >= travel) return marquee_overflow;
+    return ((tick - MARQUEE_PAUSE) / MARQUEE_FRAME_MS) * MARQUEE_FRAME_MS * MARQUEE_SPEED / 1000u;
+}
+
+static void selected_title(int x, int y, const char *title, unsigned width) {
+    const TitleLayout *layout = layout_title(title, 21, width);
+    if (marquee_title != title) {
+        marquee_title = title;
+        wide_text(title, marquee_wide, sizeof(marquee_wide) / sizeof(*marquee_wide));
+        marquee_overflow = layout->original > width ? layout->original - width + 2 : 0;
+        marquee_start = gettime();
+    }
+    marquee_last = marquee_offset();
+    if (marquee_last) {
+        GX_SetScissor(x, y, width, 30);
+        GRRLIB_PrintfTTFW(x - (int)marquee_last, y, font, marquee_wide, 21, colors[LIGHT]);
+        GX_SetScissor(0, 0, 640, 480);
+    } else {
+        GRRLIB_PrintfTTFW(x, y, font, layout->fitted, 21, colors[LIGHT]);
+    }
+}
+
+static void detail_title(const char *text) {
+    wchar_t title[512];
+    wide_text(text, title, sizeof(title) / sizeof(*title));
+    const unsigned size = 21, width = 307;
+    if (GRRLIB_WidthTTFW(font, title, size) <= width) {
+        GRRLIB_PrintfTTFW(53, 181, font, title, size, colors[LIGHT]);
+        return;
+    }
+    size_t end = 1;
+    for (; title[end]; ++end) {
+        wchar_t next = title[end];
+        title[end] = 0;
+        unsigned measured = GRRLIB_WidthTTFW(font, title, size);
+        title[end] = next;
+        if (measured > width) { --end; break; }
+    }
+    wchar_t next = title[end];
+    title[end] = 0;
+    GRRLIB_PrintfTTFW(53, 168, font, title, size, colors[LIGHT]);
+    title[end] = next;
+    wchar_t *second = title + end;
+    while (*second == L' ') ++second;
+    fit_wide(second, size, width);
+    GRRLIB_PrintfTTFW(53, 191, font, second, size, colors[LIGHT]);
+}
+
+static size_t info_pages(void) {
+    return info_count ? (info_count + INFO_PAGE_LINES - 1) / INFO_PAGE_LINES : 1;
+}
+
+static void wrap_info(const char *summary) {
+    wide_text(summary, info_text, INFO_LIMIT + 1);
+    const size_t len = wcslen(info_text);
+    size_t i = 0;
+    while (i < len && info_count < INFO_LIMIT) {
+        while (i < len && info_text[i] == L' ') ++i;
+        if (i == len) break;
+        size_t high = len - i;
+        if (high > INFO_MAX_LINE) high = INFO_MAX_LINE;
+        size_t low = 1;
+        while (low < high) {
+            const size_t mid = (low + high + 1) / 2;
+            wchar_t saved = info_text[i + mid];
+            info_text[i + mid] = 0;
+            const bool fits = GRRLIB_WidthTTFW(font, info_text + i, INFO_SIZE) <= INFO_WIDTH;
+            info_text[i + mid] = saved;
+            if (fits) low = mid;
+            else high = mid - 1;
+        }
+        if (i + low < len && info_text[i + low] != L' ' &&
+            info_text[i + low - 1] != L' ' && info_text[i + low] < 128 &&
+            info_text[i + low - 1] < 128) {
+            size_t word = low;
+            while (word > low / 2 && info_text[i + word - 1] != L' ') --word;
+            if (word > low / 2) low = word;
+        }
+        info_lines[info_count].start = (u16)i;
+        size_t used = low;
+        while (used && info_text[i + used - 1] == L' ') --used;
+        info_lines[info_count++].len = (u16)used;
+        i += low;
+    }
+}
+
+static void load_info(const Game *g) {
+    free(info_data);
+    info_data = NULL;
+    info_count = info_page = 0;
+    if (sample_mode || !safe_cover_path(g->path)) return;
+    char path[576];
+    snprintf(path, sizeof(path), DATA_DIR "details/%s.ewd", g->path);
+    size_t len;
+    char *data = (char *)read_asset(path, INFO_LIMIT, &len);
+    if (!data) {
+        checkpoint("INFO", "not available");
+        return;
+    }
+    if (len < 10 || memcmp(data, "EWD1\n", 5) || memchr(data, 0, len)) goto invalid;
+    char *cursor = data + 5;
+    for (size_t i = 0; i < 5; ++i) {
+        char *end = strchr(cursor, '\n');
+        if (!end || end - cursor > 160) goto invalid;
+        *end = 0;
+        info_fields[i] = cursor;
+        cursor = end + 1;
+    }
+    if (strlen(cursor) > 2400 || strchr(cursor, '\n') || strchr(cursor, '\r')) goto invalid;
+    info_data = data;
+    wrap_info(cursor);
+    checkpoint("INFO", "loaded");
+    return;
+invalid:
+    free(data);
+    checkpoint("INFO", "invalid data");
+}
+
+static void draw_info(void) {
+    char row[384];
+    static const char *const fields[] = {"开发", "发行", "类型", "日期", "人数"};
+    size_t n = 0;
+    for (size_t i = 0; i < 5; ++i) {
+        if (!*info_fields[i]) continue;
+        snprintf(row, sizeof(row), "%s  %s", fields[i], info_fields[i]);
+        label(53 + (int)(n % 2) * 154, 217 + (int)(n / 2) * 20,
+              row, 16, colors[MUTED], 146);
+        ++n;
+    }
+    label(53, 278, "游戏简介", 17, colors[EDGE], 150);
+    if (!info_count) label(53, 304, "暂无简介", 17, colors[MUTED], 305);
+    else {
+        snprintf(row, sizeof(row), "%u / %u", (unsigned)info_page + 1, (unsigned)info_pages());
+        label(275, 278, row, 16, colors[MUTED], 85);
+        for (size_t r = 0; r < INFO_PAGE_LINES; ++r) {
+            const size_t line = info_page * INFO_PAGE_LINES + r;
+            if (line >= info_count) break;
+            wchar_t tmp[INFO_MAX_LINE + 1];
+            wmemcpy(tmp, info_text + info_lines[line].start, info_lines[line].len);
+            tmp[info_lines[line].len] = 0;
+            GRRLIB_PrintfTTFW(53, 304 + (int)r * 17, font, tmp, INFO_SIZE, colors[LIGHT]);
+        }
+    }
+}
+
+static void refresh(void) {
+    matches = catalog_search(&catalogue, query, systems[system_idx], results);
+    selection = list_top = 0;
+    details = false;
+}
+
+static void box(int x, int y, int w, int h, u32 color) {
+    GRRLIB_Rectangle(x, y, w, h, color, true);
+}
+
+static void draw_art(GRRLIB_texImg *tex, int x, int y, int w, int h) {
+    const guVector quad[4] = {{x, y, 0}, {x + w, y, 0}, {x + w, y + h, 0}, {x, y + h, 0}};
+    GRRLIB_DrawImgQuad(quad, tex, 0xffffffff);
+}
+
+/* Original platform silhouettes, all rectangles on a 24x24 grid. */
+static void platform_icon(unsigned id, int x, int y, int scale, u32 ink, u32 cut) {
+#define PIX(X,Y,W,H,C) box(x+(X)*scale,y+(Y)*scale,(W)*scale,(H)*scale,C)
+    if (!id) {
+        for (int i = 0; i < 4; ++i) PIX(3+(i%2)*10,3+(i/2)*10,8,8,ink);
+    } else if (id <= 2) {
+        if (id == 1) { PIX(1,5,22,14,0xcb5c65ff); PIX(3,6,18,12,ink); }
+        else { PIX(1,8,22,10,ink); PIX(3,6,18,14,ink); }
+        PIX(6,9,2,7,cut); PIX(4,11,6,2,cut);
+        PIX(14,10,2,2,cut); PIX(18,13,2,2,cut);
+        if (id == 2) { PIX(17,9,2,2,cut); PIX(15,14,2,2,cut); }
+    } else if (id == 3) {
+        PIX(2,6,20,13,ink); PIX(7,8,10,7,cut);
+        PIX(4,11,2,3,cut); PIX(18,11,2,2,cut);
+    } else {
+        PIX(5,2,14,12,ink); PIX(7,4,10,8,cut); PIX(4,14,16,3,ink); PIX(6,17,12,5,ink);
+        if (id == 5) { PIX(11,6,2,5,ink); PIX(9,8,6,2,ink); }
+        else { PIX(9,8,6,2,ink); PIX(15,15,2,2,cut); }
+    }
+#undef PIX
+}
+
+static void draw_cover(const Game *g, int x, int y, bool compact) {
+    const float scale_y = compact ? 0.52f : 1.0f;
+    const float scale_x = scale_y * (widescreen ? 0.75f : 1.0f);
+    const int w = (int)(COVER_W * scale_x), h = (int)(COVER_H * scale_y);
+    if (cover_ready) {
+        draw_art(cover, x - w / 2, y, w, h);
+    } else {
+        box(x - w / 2 + 7, y + 4, w - 14, h - 8, colors[BG]);
+        GRRLIB_Rectangle(x - w / 2 + 7, y + 4, w - 14, h - 8, colors[FOCUS], false);
+        if (current_theme == THEME_RACK) {
+            unsigned id = 1;
+            while (id < sizeof(systems)/sizeof(*systems) && strcmp(g->system, systems[id])) ++id;
+            const int scale = compact ? 1 : 2;
+            if (id >= sizeof(systems)/sizeof(*systems)) id = 0;
+            platform_icon(id, x - 12 * scale, y + (compact ? 38 : 52), scale, colors[EDGE], colors[BG]);
+        } else label(x - 15, y + h / 2 - 25, g->system, 17, colors[EDGE], 50);
+        if (!compact) label(x - 45, y + h / 2 + 4, "暂无封面", 22, colors[MUTED], 95);
+    }
+}
+
+#define RESUME_LIMIT 768
+#define RESUME_FILE DATA_DIR "resume.txt"
+#define RESUME_BACKUP DATA_DIR "resume.bak"
+#define RESUME_TEMP DATA_DIR "resume.tmp"
+static bool resume_from_backup;
+
+static bool restore_selection_from(const char *path, const char *note) {
+    size_t size;
+    char *state = (char *)read_asset(path, RESUME_LIMIT, &size);
+    if (!state) return false;
+    bool restored = false;
+    const char header[] = "EWRET1\n";
+    if (size < sizeof(header) + 4 || memchr(state, 0, size) ||
+        memcmp(state, header, sizeof(header) - 1)) goto end;
+    char *tab = state + sizeof(header) - 1;
+    if (*tab < '0' || *tab >= '0' + sizeof(systems) / sizeof(*systems) || tab[1] != '\n') goto end;
+    char *search = tab + 2;
+    char *rom = strchr(search, '\n');
+    if (!rom || (size_t)(rom - search) >= sizeof(query)) goto end;
+    *rom++ = 0;
+    for (char *q = search; *q; ++q)
+        if (!((*q >= 'A' && *q <= 'Z') || (*q >= '0' && *q <= '9'))) goto end;
+    char *last = strchr(rom, '\n');
+    if (!last || last[1]) goto end;
+    *last = 0;
+    if (!*rom || !safe_cover_path(rom)) goto end;
+    const size_t tab_index = (size_t)(*tab - '0');
+    const size_t count = catalog_search(&catalogue, search, systems[tab_index], results);
+    for (size_t i = 0; i < count; ++i) {
+        if (!strcmp(catalogue.games[results[i]].path, rom)) {
+            system_idx = tab_index;
+            strcpy(query, search);
+            matches = count;
+            selection = i;
+            list_top = i >= ROWS ? i - ROWS + 1 : 0;
+            checkpoint("RESUME", note);
+            restored = true;
+            break;
+        }
+    }
+end:
+    free(state);
+    return restored;
+}
+
+static void restore_selection(void) {
+    if (!sd_mounted || sample_mode) return;
+    if (restore_selection_from(RESUME_FILE, "restored selection")) return;
+    resume_from_backup = restore_selection_from(RESUME_BACKUP, "restored selection from backup");
+    if (!resume_from_backup)
+        refresh();  // A stale resume may have replaced the result index while searching.
+}
+
+static bool save_selection(const Game *g) {
+    char record[RESUME_LIMIT + 1];
+    const int length = snprintf(record, sizeof(record), "EWRET1\n%u\n%s\n%s\n",
+                                (unsigned)system_idx, query, g->path);
+    if (length < 0 || (size_t)length >= sizeof(record)) {
+        checkpoint("RESUME", "state too long");
+        return false;
+    }
+    FILE *state = fopen(RESUME_TEMP, "wb");
+    if (!state) {
+        checkpoint("RESUME", "cannot open temporary state");
+        return false;
+    }
+    const bool written = fwrite(record, 1, (size_t)length, state) == (size_t)length;
+    if (fclose(state) || !written) goto failed;
+    if (resume_from_backup) {
+        // Do not replace a usable backup with the stale or damaged live record.
+        if (remove(RESUME_FILE) && errno != ENOENT) goto failed;
+    } else if (rename(RESUME_FILE, RESUME_BACKUP) != 0 && errno != ENOENT) {
+        // FAT may not replace the destination. The live state is still intact.
+        if (errno != EEXIST || remove(RESUME_BACKUP) || rename(RESUME_FILE, RESUME_BACKUP))
+            goto failed;
+    }
+    if (rename(RESUME_TEMP, RESUME_FILE) != 0) goto failed;
+    checkpoint("RESUME", "selection saved");
+    return true;
+failed:
+    remove(RESUME_TEMP);
+    checkpoint("RESUME", "state write failed");
+    return false;
+}
+
+typedef struct {
+    const char *system, *dol, *ext, *alt_ext;
+    const char *format_error, *missing_error, *preflight, *handoff;
+} Emulator;
+
+static const Emulator *emulator_for(const Game *g) {
+    static const Emulator emulators[] = {
+        {"FC", "sd:/apps/fceugx/boot.dol", ".nes", NULL,
+         "目前仅支持 .nes 文件", "未找到 FCE Ultra GX", "FC preflight", "starting FC emulator"},
+        {"SFC", "sd:/apps/snes9xgx/boot.dol", ".sfc", ".smc",
+         "目前仅支持 .sfc / .smc", "未找到 Snes9x GX", "SFC preflight", "starting SFC emulator"},
+        {"GBA", "sd:/apps/vbagx/boot.dol", ".gba", NULL,
+         "目前仅支持 .gba 文件", "未找到 Visual Boy Advance GX", "GBA preflight", "starting GBA emulator"},
+        {"PGM", PGM_BOOT_DOL, ".zip", NULL,
+         "街机只支持 .zip", "未找到 PGM 核心", "PGM preflight", "starting PGM core"},
+        {"PSIKYO", "sd:/apps/ew_fbneo_psikyo/boot.dol", ".zip", NULL,
+         "街机只支持 .zip", "未找到彩京核心", "PSIKYO preflight", "starting PSIKYO core"},
+    };
+    if (g && !sample_mode) for (size_t i = 0; i < sizeof(emulators) / sizeof(*emulators); ++i)
+        if (!strcmp(g->system, emulators[i].system)) return &emulators[i];
+    return NULL;
+}
+
+static bool unambiguous_rom(const char *folder, const char *base) {
+    // Both emulators accept partial file names; don't launch a sibling by accident.
+    DIR *dir = opendir(folder);
+    if (!dir) return false;
+    const size_t size = strlen(base);
+    unsigned matches = 0;
+    for (struct dirent *entry; matches < 2 && (entry = readdir(dir));) {
+        for (const char *p = entry->d_name; *p; ++p) {
+            if (!strncasecmp(p, base, size)) { ++matches; break; }
+        }
+    }
+    closedir(dir);
+    return matches == 1;
+}
+
+static bool arcade_path(const char *path, const char *prefix) {
+    if (strncmp(path,prefix,strlen(prefix))) return false;
+    const char *base = strrchr(path, '/') + 1;
+    if (!strcasecmp(base,"pgm.zip")) return false;  // BIOS, not a playable set
+    const char *p = base;
+    for (; (*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9') || *p == '_'; ++p) {}
+    return p != base && !strcmp(p,".zip");
+}
+
+#ifdef EW_RETURN_HANDOFF
+static bool return_disabled(void) {
+    FILE *f = fopen(RETURN_DISABLED_FILE, "rb");
+    if (!f) return errno != ENOENT;
+    fclose(f);
+    return true;
+}
+
+static uint64_t configured_return(const Game *g, bool overridden) {
+    if (!ew_return_launcher(g->system) || return_disabled()) {
+        checkpoint("RETURN", "global return off or unsupported platform");
+        return 0;
+    }
+    size_t len;
+    char *record = (char *)read_asset(CHANNEL_RECORD, 17, &len);
+    uint64_t candidate = 0;
+    if (record) { channel_read(record, len, &candidate); free(record); }
+    if (!candidate) {
+        checkpoint("RETURN", "no selected channel");
+        return 0;
+    }
+    u32 title_bytes = 0, ticket_views = 0;
+    const bool found = ES_GetStoredTMDSize(candidate, &title_bytes) >= 0 && title_bytes &&
+                       ES_GetNumTicketViews(candidate, &ticket_views) >= 0;
+    if (ew_return_policy(candidate, IOS_GetVersion(), found, ticket_views) != EW_RETURN_READY) {
+        checkpoint("RETURN", "selected channel unavailable; keeping existing exit");
+        return 0;
+    }
+    char event[80];
+    snprintf(event, sizeof(event), "configured channel callback for %s %s",
+             overridden ? "custom" : "default", g->system);
+    checkpoint("RETURN", event);
+    return candidate;
+}
+#endif
+
+static void launch_game(const Game *g) {
+    const Emulator *emu = emulator_for(g);
+    if (!emu) return;
+    checkpoint("LAUNCH", emu->preflight);
+    const char *arcade = !strcmp(g->system,"PGM") ? "pgm/" :
+        (!strcmp(g->system,"PSIKYO") ? "psikyo/" : NULL);
+    if (!safe_cover_path(g->path)) {
+        launch_error = "游戏路径无效";
+        checkpoint("LAUNCH_FAIL", "unsafe ROM path");
+        return;
+    }
+    const char *ext = strrchr(g->path,'.');
+    if (!ext || (strcasecmp(ext,emu->ext) && (!emu->alt_ext || strcasecmp(ext,emu->alt_ext)))) {
+        launch_error = emu->format_error;
+        checkpoint("LAUNCH_FAIL", "unsupported ROM extension");
+        return;
+    }
+    bool arcade_ok = !arcade || arcade_path(g->path,arcade);
+#ifdef EW_PGM_LIBRARY_TEST
+    if (!arcade_ok && !strcmp(g->system, "PGM"))
+        arcade_ok = arcade_path(g->path, "pgm_batch_test/");
+#endif
+    if (!arcade_ok) {
+        launch_error = "保留原集合的小写 ZIP 文件名";
+        checkpoint("LAUNCH_FAIL", "invalid arcade set path");
+        return;
+    }
+    char folder[544];
+    snprintf(folder,sizeof(folder),ROM_ROOT "%s",g->path);
+    FILE *rom = fopen(folder,"rb");
+    unsigned char header[4];
+    const size_t read = rom ? fread(header, 1, arcade ? sizeof(header) : 1, rom) : 0;
+    const bool found = read != 0;
+    if (rom) fclose(rom);
+    if (!found) {
+        launch_error = "找不到游戏文件";
+        checkpoint("LAUNCH_FAIL", "ROM missing or empty under sd:/roms");
+        return;
+    }
+
+    if (arcade && (read != sizeof(header) || memcmp(header,"PK\003\004",sizeof(header)))) {
+        launch_error = "文件不是可读的 ZIP";
+        checkpoint("LAUNCH_FAIL", "invalid arcade ZIP header");
+        return;
+    }
+
+    // The upstream autoboot argument pair is the ROM's actual directory and basename.
+    char *base = strrchr(folder,'/');
+    *base++ = 0;
+    if (!arcade && !unambiguous_rom(folder, base)) {
+        launch_error = "游戏文件名重复或相似";
+        checkpoint("LAUNCH_FAIL", "directory could not confirm unique ROM name");
+        return;
+    }
+    LaunchOverride selected_launcher;
+    const enum LaunchScope scope = launch_for_game(launcher_config, g->system, g->path, &selected_launcher);
+    const bool overridden = scope != LAUNCH_DEFAULT;
+    const char *boot = overridden ? selected_launcher.dol : emu->dol;
+    const enum LaunchMode mode = overridden ? selected_launcher.mode : LAUNCH_SPLIT;
+    char full_path[544];
+    snprintf(full_path, sizeof(full_path), ROM_ROOT "%s", g->path);
+    const char *const args[] = {boot, mode == LAUNCH_SPLIT ? folder : full_path, base};
+    const unsigned argc = mode == LAUNCH_MENU ? 1u : mode == LAUNCH_PATH ? 2u : 3u;
+    if (overridden) checkpoint("LAUNCHER", scope == LAUNCH_GAME ? "custom emulator selected for game" : "custom emulator selected for platform");
+    const ChainResult result = chain_prepare(args,argc);
+    switch (result) {
+        case CHAIN_READY: break;
+        case CHAIN_MISSING:
+            launch_error = overridden ? "自定义模拟器文件不存在" : emu->missing_error;
+            checkpoint("LAUNCH_FAIL","emulator DOL missing");
+            return;
+        case CHAIN_INVALID:
+            launch_error = "此模拟器文件不兼容";
+            checkpoint("LAUNCH_FAIL","invalid or unsupported emulator DOL");
+            return;
+        default:
+            launch_error = "无法准备启动数据";
+            checkpoint("LAUNCH_FAIL","staging or argument failure");
+            return;
+    }
+#ifdef EW_RETURN_HANDOFF
+    const bool saved = save_selection(g);
+    if (!saved) checkpoint("RETURN", "selection not saved; keeping existing exit");
+    const uint64_t return_target = saved ? configured_return(g, overridden) : 0;
+#else
+    (void)save_selection(g);
+#endif
+    checkpoint("HANDOFF", emu->handoff);
+    WPAD_Shutdown();
+    GRRLIB_Exit();
+    fatUnmount("sd:");
+#ifdef EW_RETURN_HANDOFF
+    chain_boot_return(return_target);
+#else
+    chain_boot();
+#endif
+}
+
+#ifdef EW_CHANNEL_SCAN_TEST
+#define CHANNEL_TEMP DATA_DIR "return-candidate.tmp"
+#define CHANNEL_LIMIT 4096u
+#define CHANNEL_ROWS 6
+static bool channel_menu;
+static uint64_t *channel_ids;
+static size_t channel_count, channel_selected, channel_top;
+static uint64_t channel_saved;
+static const char *channel_note;
+static s32 channel_error;
+#ifdef EW_RETURN_HANDOFF
+static bool channel_return_off;
+static void toggle_global_return(void) {
+    if (!sd_mounted) return;
+    if (channel_return_off) {
+        if (remove(RETURN_DISABLED_FILE) && errno != ENOENT) goto fail;
+    } else {
+        FILE *f = fopen(RETURN_DISABLED_FILE, "wb");
+        if (!f) goto fail;
+        if (fclose(f)) goto fail;
+    }
+    channel_return_off = return_disabled();
+    channel_note = channel_return_off ? "退出后返回已关闭" : "退出后返回已开启";
+    return;
+fail:
+    channel_note = "无法保存，请检查 SD 卡";
+}
+#endif
+
+static void scan_channels(void) {
+    free(channel_ids);
+    channel_ids = NULL;
+    channel_count = channel_selected = channel_top = 0;
+    channel_saved = 0;
+    channel_error = 0;
+    channel_note = NULL;
+#ifdef EW_RETURN_HANDOFF
+    channel_return_off = return_disabled();
+#endif
+    if (sd_mounted) {
+        size_t bytes;
+        char *record = (char *)read_asset(CHANNEL_RECORD, 17, &bytes);
+        if (record) {
+            channel_read(record, bytes, &channel_saved);
+            free(record);
+        }
+    }
+
+    u32 count = 0;
+    channel_error = ES_GetNumTitles(&count);
+    if (channel_error < 0) goto fail;
+    if (count > CHANNEL_LIMIT) { channel_note = "频道数量超出上限"; goto fail; }
+    if (count) {
+        const size_t bytes = ((size_t)count * sizeof(*channel_ids) + 31u) & ~(size_t)31u;
+        channel_ids = memalign(32, bytes);
+        if (!channel_ids) { channel_note = "内存不足"; goto fail; }
+        channel_error = ES_GetTitles(channel_ids, count);
+        if (channel_error < 0) { free(channel_ids); channel_ids = NULL; goto fail; }
+        channel_count = channel_filter(channel_ids, count);
+    }
+    for (size_t i = 0; i < channel_count; ++i) {
+        if (channel_ids[i] != channel_saved) continue;
+        channel_selected = i;
+        channel_top = i >= CHANNEL_ROWS ? i - CHANNEL_ROWS + 1 : 0;
+        break;
+    }
+    checkpoint("CHANNEL_SCAN", channel_count ? "installed candidates available" : "no application channels");
+    return;
+fail:
+    checkpoint("CHANNEL_SCAN", "read denied or unavailable");
+}
+
+static void select_channel(void) {
+    if (!channel_count || !sd_mounted) return;
+    const uint64_t id = channel_ids[channel_selected];
+    char hex[17];
+    channel_hex(id, hex);
+    FILE *out = fopen(CHANNEL_TEMP, "wb");
+    if (!out) goto fail;
+    const int written = fprintf(out, "%s\n", hex);
+    if (fclose(out) || written != 17) goto fail;
+    if (rename(CHANNEL_TEMP, CHANNEL_RECORD) &&
+        (errno != EEXIST || remove(CHANNEL_RECORD) || rename(CHANNEL_TEMP, CHANNEL_RECORD)))
+        goto fail;
+    channel_saved = id;
+#ifdef EW_RETURN_HANDOFF
+    channel_note = "已保存返回频道";
+#else
+    channel_note = "已保存候选，未启用自动返回";
+#endif
+    checkpoint("CHANNEL_SCAN", "candidate saved to SD only");
+    return;
+fail:
+    remove(CHANNEL_TEMP);
+    channel_note = "无法保存，请检查 SD 卡";
+    checkpoint("CHANNEL_SCAN", "candidate save failed");
+}
+
+static void draw_channels(void) {
+    char line[120];
+    GRRLIB_FillScreen(colors[BG]);
+    label(38, 34, "已安装频道", 29, colors[LIGHT], 564);
+    label(38, 80, "只读扫描。候选频道不一定是转发器。", 17, colors[MUTED], 564);
+    box(38, 116, 564, 270, colors[PANEL]);
+    if (channel_error < 0) {
+        snprintf(line, sizeof(line), "无法读取频道 (%d)", (int)channel_error);
+        label(54, 135, line, 22, colors[EDGE], 530);
+    } else if (!channel_count) {
+        label(54, 135, channel_note ? channel_note : "没有找到候选频道", 22, colors[LIGHT], 530);
+    }
+    for (size_t i = channel_top; i < channel_count && i - channel_top < CHANNEL_ROWS; ++i) {
+        const int y = 121 + (int)(i - channel_top) * 42;
+        char code[5], hex[17];
+        channel_code(channel_ids[i], code);
+        channel_hex(channel_ids[i], hex);
+        if (i == channel_selected) box(43, y, 554, 38, colors[FOCUS]);
+        snprintf(line, sizeof(line), "%s     %s%s", code, hex,
+                 channel_ids[i] == channel_saved ? "    [已选]" : "");
+        label(54, y + 5, line, 20, colors[LIGHT], 530);
+    }
+    if (channel_note && channel_count) label(38, 396, channel_note, 17, colors[EDGE], 564);
+    else if (!sd_mounted) label(38, 396, "没有 SD 卡，无法保存", 17, colors[EDGE], 564);
+    label(38, 427, "方向键 选择    A 保存频道    1 / X 重扫    B 返回", 17, colors[LIGHT], 564);
+#ifdef EW_RETURN_HANDOFF
+    label(38, 451, channel_return_off ? "减号 / L：退出后返回（关闭）" :
+          (channel_saved ? "减号 / L：退出后返回（开启）" : "减号 / L：退出后返回（待选择频道）"),
+          15, colors[MUTED], 564);
+#endif
+    GRRLIB_Render();
+    GX_DrawDone();
+}
+#endif
+
+static void draw_scan_settings(void) {
+    marquee_title = NULL;
+    GRRLIB_FillScreen(colors[BG]);
+    if (backdrop) draw_art(backdrop, 0, 0, 640, 480);
+    label(48, 37, "游戏库扫描", 27, colors[LIGHT], 545);
+    box(42, 118, 556, 167, colors[PANEL]);
+    const char *rows[] = { "立即扫描", scan_auto ? "启动自动扫描：开" : "启动自动扫描：关" };
+    for (unsigned i = 0; i < 2; ++i) {
+        const int y = 136 + 64 * (int)i;
+        if (scan_choice == i) box(53, y, 533, 52, colors[FOCUS]);
+        label(68, y + 10, rows[i], 22, scan_choice == i ? colors[EDGE] : colors[LIGHT], 503);
+    }
+    if (scan_counts_visible) {
+        const char *const names[] = {"FC", "SFC", "GBA", "PGM", "彩京"};
+        label(53, 301, "已识别 ROM", 16, colors[MUTED], 130);
+        char total[88];
+        for (int i = 0; i < SCAN_SYSTEMS; ++i) {
+            const int x = 53 + i * 109;
+            const bool active = scan_running && scan_counts.current == i;
+            box(x, 326, 101, 45, colors[active ? FOCUS : PANEL]);
+            snprintf(total, sizeof(total), "%s  %zu", names[i], scan_counts.found[i]);
+            label(x + 7, 337, total, 17, colors[active ? EDGE : LIGHT], 89);
+        }
+        snprintf(total, sizeof(total), "已检查 %zu 项%s", scan_counts.entries,
+                 scan_running ? "，正在扫描..." : "");
+        label(53, 383, scan_running ? total : (*scan_message ? scan_message : total),
+              16, colors[MUTED], 535);
+    } else {
+        label(53, 313, *scan_message ? scan_message : "关闭后读取上次列表，新 ROM 使用立即扫描", 17, colors[MUTED], 535);
+    }
+    if (!scan_running) label(53, 427, "上下 选项    A 确认    B 返回", 17, colors[LIGHT], 535);
+    GRRLIB_Render();
+    GX_DrawDone();
+}
+
+static void toggle_scan_auto(void) {
+    if (!sd_mounted) {
+        snprintf(scan_message, sizeof(scan_message), "没有 SD 卡，无法保存");
+        return;
+    }
+    if (!scan_auto) {
+        if (remove(SCAN_MANUAL) && errno != ENOENT) goto failed;
+    } else {
+        if (!sample_mode && !preserve_list(&catalogue)) goto failed;
+        FILE *f = fopen(SCAN_MANUAL, "wb");
+        if (!f) goto failed;
+        const bool wrote = fputs("manual\n", f) >= 0;
+        const int closed = fclose(f);
+        if (!wrote || closed) {
+            (void)remove(SCAN_MANUAL);
+            goto failed;
+        }
+    }
+    scan_auto = !scan_auto;
+    checkpoint("SCAN_MODE", scan_auto ? "on" : "off");
+    snprintf(scan_message, sizeof(scan_message), "设置已保存");
+    return;
+failed:
+    snprintf(scan_message, sizeof(scan_message), "保存失败，原设置不变");
+}
+
+static void scan_now(void) {
+    if (!sd_mounted || !scan_root_ready()) {
+        snprintf(scan_message, sizeof(scan_message), "找不到 SD 卡的 ROM 目录");
+        return;
+    }
+    char selected[512] = "";
+    if (matches) snprintf(selected, sizeof(selected), "%s", catalogue.games[results[selection]].path);
+    snprintf(scan_message, sizeof(scan_message), "正在扫描，请稍候...");
+    Catalog fresh = {0};
+    bool invalid = false;
+    (void)read_base_list(&fresh, &invalid);
+    if (invalid) {
+        snprintf(scan_message, sizeof(scan_message), "当前目录清单无效，保留上次列表");
+        return;
+    }
+    (void)scan_roms(&fresh);
+    const bool saved = preserve_list(&fresh);
+    memset(title_layouts, 0, sizeof(title_layouts));
+    next_title_layout = 0;
+    catalog_free(&catalogue);
+    catalogue = fresh;
+    sample_mode = false;
+    cover_index = (size_t)-1;
+    cover_ready = false;
+    marquee_title = NULL;
+    refresh();
+    for (size_t i = 0; *selected && i < matches; ++i) {
+        if (strcmp(catalogue.games[results[i]].path, selected)) continue;
+        selection = i;
+        list_top = i >= ROWS ? i - (ROWS - 1) : 0;
+        break;
+    }
+    snprintf(scan_message, sizeof(scan_message), saved ? "扫描完成：%zu 项，已保存" :
+             "扫描完成：%zu 项，未能保存", catalogue.count);
+    checkpoint("SCAN_CACHE", saved ? "saved" : "write failed");
+}
+
+static void draw_arcade_marks(void) {
+    marquee_title = NULL;
+    GRRLIB_FillScreen(colors[BG]);
+    if (backdrop) draw_art(backdrop, 0, 0, 640, 480);
+    label(48, 37, "修改街机状态", 26, colors[LIGHT], 545);
+    if (matches) {
+        const Game *g = &catalogue.games[results[selection]];
+        title_label(48, 85, g->title, 19, colors[MUTED], 540);
+    }
+    box(42, 124, 556, 225, colors[PANEL]);
+    for (unsigned i = 0; i < sizeof(mark_choices)/sizeof(*mark_choices); ++i) {
+        const int y = 134 + (int)i * 52;
+        const RomStatus status = mark_choices[i];
+        if (i == mark_choice) box(53, y, 533, 46, colors[FOCUS]);
+        label(68, y + 8, status ? rom_status_label(status) : "恢复自动判定",
+              20, status ? rom_status_color(status) : colors[LIGHT], 505);
+    }
+    label(53, 373, mark_note ? mark_note : "只修改当前游戏，重新扫描后仍保留",
+          16, mark_note ? colors[EDGE] : colors[MUTED], 535);
+    label(53, 426, "上下 选项    A 保存    B 取消", 17, colors[LIGHT], 535);
+    GRRLIB_Render();
+    GX_DrawDone();
+}
+
+static void open_arcade_marks(const Game *g) {
+    const RomStatus saved = arcade_marks_get(&arcade_marks, g->path);
+    mark_choice = 0;
+    for (unsigned i = 1; i < sizeof(mark_choices)/sizeof(*mark_choices); ++i)
+        if (mark_choices[i] == saved) mark_choice = i;
+    mark_note = NULL;
+    mark_menu = true;
+    checkpoint("MARK", "selected game");
+}
+
+static void save_arcade_mark(void) {
+    if (!matches) { mark_menu = false; return; }
+    const Game *g = &catalogue.games[results[selection]];
+    if (!arcade_editable(g)) { mark_menu = false; return; }
+    const RomStatus status = mark_choices[mark_choice];
+    if (!sd_mounted || !arcade_marks_edit(&arcade_marks, g->path, status,
+                                           ARCADE_MARK_FILE, ARCADE_MARK_TEMP, ARCADE_MARK_BACKUP)) {
+        mark_note = "保存失败，原状态不变";
+        checkpoint("MARK", "save failed");
+        return;
+    }
+    checkpoint("MARK", status == ROM_ISSUE ? "saved problem" :
+        status == ROM_WII_OK ? "saved playable" : status == ROM_UNVERIFIED ? "saved pending" : "reset to automatic");
+    mark_menu = false;
+}
+
+enum { SET_THEME, SET_SCAN,
+#ifdef EW_CHANNEL_SCAN_TEST
+       SET_RETURN,
+#endif
+       SET_ABOUT, SETTINGS_MAIN_COUNT };
+
+static void draw_settings(void) {
+    marquee_title = NULL;
+    GRRLIB_FillScreen(colors[BG]);
+    if (backdrop) draw_art(backdrop, 0, 0, 640, 480);
+    const char *title = settings_view == SETTINGS_THEME ? "主题" :
+        settings_view == SETTINGS_ABOUT ? "关于" : "设置";
+    box(42, 40, 4, 35, colors[EDGE]);
+    label(56, 38, title, 29, colors[LIGHT], 450);
+    box(42, 104, 556, 291, colors[PANEL]);
+    if (settings_view == SETTINGS_INDEX) {
+        label(475, 47, settings_page ? "2 / 2" : "1 / 2", 19, colors[MUTED], 92);
+        const char *const names[] = {"主题", "游戏库扫描",
+#ifdef EW_CHANNEL_SCAN_TEST
+            "返回频道",
+#endif
+            "关于"};
+        const char *const values[] = {theme_names[current_theme], scan_auto ? "自动扫描：开" : "自动扫描：关",
+#ifdef EW_CHANNEL_SCAN_TEST
+            "选择频道及开关",
+#endif
+            "Emulation Wii"};
+        unsigned count = settings_page ? 2 : SETTINGS_MAIN_COUNT;
+        for (unsigned i = 0; i < count; ++i) {
+            int y = 119 + i * 64;
+            if (i == settings_row) { box(52, y, 536, 53, colors[FOCUS]); box(52, y, 3, 53, colors[EDGE]); }
+            label(68, y + 11, settings_page ? (i ? "封面管理" : "手柄设置") : names[i],
+                  23, settings_page ? colors[MUTED] : colors[LIGHT], 253);
+            label(350, y + 13, settings_page ? "尚未开放" : values[i], 17, colors[MUTED], 221);
+        }
+        label(48, 426, "上下 选择    左右 翻页    A 打开    B 返回", 17, colors[LIGHT], 544);
+    } else if (settings_view == SETTINGS_THEME) {
+        for (unsigned i = 0; i < sizeof(theme_names)/sizeof(*theme_names); ++i) {
+            int y = 119 + i * 67;
+            if (i == theme_row) box(52, y, 536, 52, colors[FOCUS]);
+            label(68, y + 10, theme_names[i], 23, colors[LIGHT], 275);
+            if (i == current_theme) label(410, y + 13, "使用中", 18, colors[EDGE], 150);
+        }
+        if (theme_note) label(62, 335, theme_note, 18, colors[EDGE], 509);
+        label(48, 426, "上下 选择    A 应用    B 返回", 17, colors[LIGHT], 544);
+    } else {
+        label(66, 129, "Emulation Wii", 30, colors[LIGHT], 497);
+        label(66, 173, "版本 " EMU_VERSION, 18, colors[EDGE], 497);
+        label(66, 221, "Wii 复古游戏前端", 24, colors[LIGHT], 497);
+        label(66, 269, "按机种查看，支持中文名称、封面和游戏资料。", 18, colors[MUTED], 497);
+        label(66, 306, "游戏由各机种的模拟器运行。", 18, colors[MUTED], 497);
+        label(48, 426, "B 返回", 17, colors[LIGHT], 544);
+    }
+    GRRLIB_Render();
+    GX_DrawDone();
+}
+
+static void handle_settings(u32 b) {
+    if (b & (KEY_B | KEY_HOME)) {
+        settings_view = settings_view == SETTINGS_INDEX ? SETTINGS_CLOSED : SETTINGS_INDEX;
+    } else if (settings_view == SETTINGS_THEME) {
+        if ((b & KEY_UP) && theme_row) --theme_row;
+        else if ((b & KEY_DOWN) && theme_row < THEME_CUSTOM) ++theme_row;
+        else if (b & KEY_A) {
+            if (!apply_theme(theme_row)) theme_note = "无法读取自定义主题";
+            else if (!save_theme_choice(theme_row)) theme_note = "当前已切换，无法保存到 SD 卡";
+            else theme_note = "已保存，下次启动继续使用";
+        }
+    } else if (settings_view == SETTINGS_INDEX) {
+        if (b & (KEY_LEFT | KEY_RIGHT)) {
+            unsigned page = (b & KEY_RIGHT) != 0;
+            if (page != settings_page) {
+                settings_page = page;
+                settings_row = 0;
+                checkpoint("SETTINGS", page ? "page 2" : "page 1");
+            }
+        } else if ((b & KEY_UP) && settings_row) --settings_row;
+        else if ((b & KEY_DOWN) && settings_row + 1 < (settings_page ? 2 : SETTINGS_MAIN_COUNT)) ++settings_row;
+        else if ((b & KEY_A) && !settings_page) {
+            switch (settings_row) {
+            case SET_THEME:
+                theme_row = current_theme;
+                theme_note = NULL;
+                settings_view = SETTINGS_THEME;
+                break;
+            case SET_SCAN:
+                scan_choice = 0;
+                scan_message[0] = 0;
+                scan_menu = true;
+                break;
+#ifdef EW_CHANNEL_SCAN_TEST
+            case SET_RETURN:
+                channel_menu = true;
+                scan_channels();
+                break;
+#endif
+            case SET_ABOUT:
+                settings_view = SETTINGS_ABOUT;
+                checkpoint("SETTINGS", "about");
+                break;
+            }
+        }
+    }
+}
+
+static void draw(void) {
+    if (mark_menu) { draw_arcade_marks(); return; }
+    if (scan_menu) { draw_scan_settings(); return; }
+#ifdef EW_CHANNEL_SCAN_TEST
+    if (channel_menu) { marquee_title = NULL; draw_channels(); return; }
+#endif
+    if (settings_view) { draw_settings(); return; }
+    if (details || typing || !matches) marquee_title = NULL;
+    char buf[544];
+    GRRLIB_FillScreen(colors[BG]);
+    if (backdrop) draw_art(backdrop, 0, 0, 640, 480);
+    box(38, 34, 5, 35, colors[EDGE]);
+    label(52, 34, "Emulation Wii", 29, colors[LIGHT], 290);
+    if (!typing && !details) {
+        box(481, 37, 121, 31, colors[PANEL]);
+        label(492, 42, "2 / Y 设置", 17, colors[EDGE], 109);
+        if (fallback_warning) label(340, 44, "目录读取失败", 16, colors[EDGE], 133);
+        else if (sample_mode) label(404, 44, "演示", 16, colors[EDGE], 64);
+    } else if (fallback_warning) label(402, 43, "目录读取失败", 19, colors[EDGE], 199);
+    else {
+        label(402, 43, "中文游戏库", 20, colors[MUTED], 130);
+        if (sample_mode) label(545, 44, "演示", 16, colors[EDGE], 55);
+    }
+    box(38, 79, 564, 1, colors[FOCUS]);
+
+    static const char *const tabs[] = {"全部", "FC", "SFC", "GBA", "PGM", "彩京"};
+    for (size_t i = 0; i < sizeof(tabs) / sizeof(*tabs); ++i) {
+        if (current_theme == THEME_RACK) {
+            int x = 38 + (int)i * 67;
+            u32 tile = colors[i == system_idx ? FOCUS : PANEL];
+            box(x, 89, 64, 34, tile);
+            if (i == system_idx) box(x, 121, 64, 2, colors[EDGE]);
+            platform_icon(i, x + 2, 93, 1, colors[i == system_idx ? EDGE : LIGHT], tile);
+            label(x + 27, 96, tabs[i], 15, colors[i == system_idx ? EDGE : LIGHT], 36);
+        } else {
+            int x = 38 + (int)i * 62;
+            if (i == system_idx) box(x, 92, 55, 27, colors[FOCUS]);
+            label(x + 7, 95, tabs[i], 18, colors[i == system_idx ? EDGE : MUTED], 48);
+        }
+    }
+    if (*query || typing) snprintf(buf, sizeof(buf), "搜索  %s", *query ? query : "拼音 / 首字母");
+    else if (matches) snprintf(buf, sizeof(buf), "%u / %u", (unsigned)(selection + 1), (unsigned)matches);
+    else snprintf(buf, sizeof(buf), "0 / 0");
+    label(current_theme == THEME_RACK ? 448 : 421, 94, buf, 17, colors[MUTED], current_theme == THEME_RACK ? 154 : 174);
+
+    const int top = 131, left = 38, split = 387, right = 602;
+    const int bottom = typing ? 263 : 412;
+    const Game *g = NULL;
+    if (matches) {
+        const size_t index = results[selection];
+        g = &catalogue.games[index];
+        update_cover(index);
+    }
+
+    box(left, top, split - left - 10, bottom - top, colors[PANEL]);
+    box(split, top, right - split, bottom - top, colors[PANEL]);
+    if (details && g) {
+        label(53, 144, "游戏资料", 18, colors[EDGE], 302);
+        detail_title(g->title);
+        if (info_data) draw_info();
+        else {
+            snprintf(buf, sizeof(buf), "%s   %s", g->system, g->edition);
+            label(53, 225, buf, 18, colors[MUTED], 307);
+            snprintf(buf, sizeof(buf), "拼音  %s", g->pinyin);
+            label(53, 260, buf, 17, colors[MUTED], 307);
+            snprintf(buf, sizeof(buf), "首字母  %s", g->initials);
+            label(53, 288, buf, 17, colors[MUTED], 307);
+            label(53, 331, "游戏文件", 17, colors[EDGE], 307);
+            label(53, 356, g->path, 16, colors[MUTED], 307);
+        }
+        if (launch_error) label(53, 395, launch_error, 15, colors[EDGE], 307);
+    } else {
+        const size_t rows = typing ? 3 : ROWS;
+        const size_t start = typing ? selection / rows * rows : list_top;
+        const int step = typing ? 39 : 44;
+        for (size_t r = 0; r < rows && start + r < matches; ++r) {
+            const size_t i = start + r;
+            const Game *row = &catalogue.games[results[i]];
+            const int y = top + 7 + (int)r * step;
+            if (i == selection) {
+                box(left + 4, y, split - left - 18, step - 4, colors[FOCUS]);
+                box(left + 4, y, 3, step - 4, colors[EDGE]);
+            }
+            if (i == selection && !typing) selected_title(left + 15, y + 6, row->title, 256);
+            else title_label(left + 15, y + 6, row->title, 21, colors[LIGHT], 256);
+            const RomStatus status = display_status(row);
+            if (status)
+                label(split - 62, y + 9, rom_status_label(status), 14, rom_status_color(status), 46);
+            else
+                label(split - 62, y + 9, row->system, 16, colors[i == selection ? EDGE : MUTED], 43);
+        }
+        if (!g) {
+            label(53, 152, "没有找到游戏", 21, colors[LIGHT], 305);
+            label(53, 186, "试试拼音或首字母", 17, colors[MUTED], 305);
+        }
+    }
+
+    if (g) {
+        draw_cover(g, (split + right) / 2, top + (typing ? 10 : 13), typing);
+        if (!typing) {
+            title_label(split + 15, 364, g->title, 19, colors[LIGHT], right - split - 30);
+            const RomStatus status = display_status(g);
+            if (status) {
+                snprintf(buf, sizeof(buf), "%s%s", rom_status_label(status),
+                         arcade_marks_get(&arcade_marks, g->path) ? "  手动" : "");
+                label(split + 15, 386, buf, 15, rom_status_color(status), right - split - 30);
+            }
+            else if (*g->edition) label(split + 15, 386, g->edition, 15, colors[MUTED], right - split - 30);
+        }
+    } else label(split + 15, top + 27, "封面预览", 18, colors[MUTED], 181);
+
+    if (typing) {
+        for (size_t i = 0; i < sizeof(keyboard) - 1; ++i) {
+            const int x = 38 + (int)(i % 12) * 47;
+            const int y = 277 + (int)(i / 12) * 36;
+            box(x, y, 43, 31, colors[i == key_pos ? FOCUS : PANEL]);
+            if (i == key_pos) box(x + 3, y + 27, 37, 2, colors[EDGE]);
+            const char letter[] = {keyboard[i], 0};
+            label(x + 14, y + 4, letter, 19, colors[LIGHT], 29);
+        }
+        label(38, 398, "方向键 选字    A 输入    1 清空    2 删除    B 返回", 17, colors[LIGHT], 564);
+    } else {
+        box(38, 420, 564, 1, colors[FOCUS]);
+        const char *help = details ? (info_pages() > 1 ?
+            (emulator_for(g) ? "方向键 翻简介    A 启动    B 返回" : "方向键 翻简介    B 返回") : (emulator_for(g) ? "A 启动游戏    B 返回列表    HOME 退出" : "B 返回列表    HOME 退出"))
+            : "上下 逐项    左右 翻页    A 资料    B 搜索    +/- 平台    HOME 退出";
+        label(38, 434, help, 17, colors[LIGHT], 564);
+        if (details && arcade_editable(g)) {
+            label(38, 454, "2 / Y 修改街机状态", 14, colors[EDGE], 330);
+        }
+    }
+    GRRLIB_Render();
+    // Finish the queued XFB copy before waiting for input.
+    GX_DrawDone();
+}
+
+typedef struct {
+    u32 action, remote, classic, gc, nunchuk;
+} KeyBinding;
+
+static u32 input(void) {
+    static NavInput state;
+    static const KeyBinding bindings[] = {
+        {KEY_UP,     WPAD_BUTTON_UP,    WPAD_CLASSIC_BUTTON_UP,    PAD_BUTTON_UP, 0},
+        {KEY_DOWN,   WPAD_BUTTON_DOWN,  WPAD_CLASSIC_BUTTON_DOWN,  PAD_BUTTON_DOWN, 0},
+        {KEY_LEFT,   WPAD_BUTTON_LEFT,  WPAD_CLASSIC_BUTTON_LEFT,  PAD_BUTTON_LEFT, 0},
+        {KEY_RIGHT,  WPAD_BUTTON_RIGHT, WPAD_CLASSIC_BUTTON_RIGHT, PAD_BUTTON_RIGHT, 0},
+        {KEY_PLUS,   WPAD_BUTTON_PLUS,  WPAD_CLASSIC_BUTTON_PLUS,  PAD_TRIGGER_R, 0},
+        {KEY_MINUS,  WPAD_BUTTON_MINUS, WPAD_CLASSIC_BUTTON_MINUS, PAD_TRIGGER_L, 0},
+        {KEY_A,      WPAD_BUTTON_A,     WPAD_CLASSIC_BUTTON_A,     PAD_BUTTON_A, WPAD_NUNCHUK_BUTTON_C},
+        {KEY_B,      WPAD_BUTTON_B,     WPAD_CLASSIC_BUTTON_B,     PAD_BUTTON_B, WPAD_NUNCHUK_BUTTON_Z},
+        {KEY_CLEAR,  WPAD_BUTTON_1,     WPAD_CLASSIC_BUTTON_X,     PAD_BUTTON_X, 0},
+        {KEY_DELETE, WPAD_BUTTON_2,     WPAD_CLASSIC_BUTTON_Y,     PAD_BUTTON_Y, 0},
+        {KEY_HOME,   WPAD_BUTTON_HOME,  WPAD_CLASSIC_BUTTON_HOME,  PAD_BUTTON_START, 0},
+    };
+    static u32 wii_stick[WPAD_MAX_WIIMOTES], gc_stick[PAD_CHANMAX];
+    static u32 previous_ext[WPAD_MAX_WIIMOTES];
+    static bool wii_active[WPAD_MAX_WIIMOTES], gc_active[PAD_CHANMAX];
+    const u32 dpad = KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT;
+    WPAD_ScanPads();
+    const u32 gc_ready = PAD_ScanPads();
+    u32 held = 0;
+    for (int chan = 0; chan < WPAD_MAX_WIIMOTES; ++chan) {
+        u32 ext = WPAD_EXP_UNKNOWN;
+        if (WPAD_Probe(chan, &ext) != WPAD_ERR_NONE) {
+            wii_active[chan] = false;
+            wii_stick[chan] = 0;
+            continue;
+        }
+        const u32 wii = WPAD_ButtonsHeld(chan);
+        const bool classic = ext == WPAD_EXP_CLASSIC;
+        const bool nunchuk = ext == WPAD_EXP_NUNCHUK;
+        if (!wii_active[chan] || previous_ext[chan] != ext) {
+            checkpoint("INPUT", classic ? "Classic Controller" :
+                        nunchuk ? "Wii Remote + Nunchuk" : "Wii Remote");
+            wii_stick[chan] = 0;
+            previous_ext[chan] = ext;
+            wii_active[chan] = true;
+        }
+        u32 keys = 0;
+        for (size_t i = 0; i < sizeof(bindings) / sizeof(*bindings); ++i) {
+            const KeyBinding *key = &bindings[i];
+            if ((wii & key->remote) || (classic && (wii & key->classic))
+                || (nunchuk && (wii & key->nunchuk)))
+                keys |= key->action;
+        }
+        if (classic || nunchuk) {
+            struct expansion_t expansion = {0};
+            WPAD_Expansion(chan, &expansion);
+            if ((u32)expansion.type == ext) {
+                const joystick_t *stick = classic ? &expansion.classic.ljs : &expansion.nunchuk.js;
+                wii_stick[chan] = nav_stick(wii_stick[chan],
+                    nav_axis(stick->pos.x, stick->min.x, stick->center.x, stick->max.x),
+                    nav_axis(stick->pos.y, stick->min.y, stick->center.y, stick->max.y));
+            } else wii_stick[chan] = 0;
+        }
+        held |= keys | ((keys & dpad) ? 0 : wii_stick[chan]);
+    }
+    for (int chan = 0; chan < PAD_CHANMAX; ++chan) {
+        if (!(gc_ready & (1u << chan))) {
+            gc_active[chan] = false;
+            gc_stick[chan] = 0;
+            continue;
+        }
+        if (!gc_active[chan]) {
+            checkpoint("INPUT", "GameCube Controller");
+            gc_active[chan] = true;
+        }
+        const u16 gc = PAD_ButtonsHeld(chan);
+        u32 keys = 0;
+        for (size_t i = 0; i < sizeof(bindings) / sizeof(*bindings); ++i)
+            if (gc & bindings[i].gc) keys |= bindings[i].action;
+        gc_stick[chan] = nav_stick(gc_stick[chan], PAD_StickX(chan), PAD_StickY(chan));
+        held |= keys | ((keys & dpad) ? 0 : gc_stick[chan]);
+    }
+    return nav_press(&state, held, (u32)ticks_to_millisecs(gettime()));
+}
+
+int main(int argc, char **argv) {
+    via_entry = argc == 2 && argv[1] && !strcmp(argv[1], "--ew-via-entry");
+    start_ticks = gettime();
+    if (GRRLIB_Init() < 0) return 1;
+    widescreen = CONF_GetAspectRatio() == CONF_ASPECT_16_9;
+    WPAD_Init();
+    PAD_Init();
+    for (int i = 0; i < WPAD_MAX_WIIMOTES; ++i) WPAD_SetDataFormat(i, WPAD_FMT_BTNS);
+    memcpy(colors, default_colors, sizeof(colors));
+    if (!load_catalogue()) {
+        checkpoint("ERROR", "catalog load failed");
+        goto end;
+    }
+    results = malloc(CATALOG_MAX * sizeof(*results));
+    if (!results) {
+        checkpoint("ERROR", "cannot allocate search results");
+        goto end;
+    }
+    cover = new_texture(COVER_W, COVER_H);
+    refresh();
+    restore_selection();
+    checkpoint("UI", "first draw begin");
+    draw();
+    checkpoint("UI", "first draw complete");
+
+    for (;;) {
+        u32 b = input();
+        if (!b) {
+            if (marquee_title && marquee_overflow && marquee_offset() != marquee_last) draw();
+            else VIDEO_WaitVSync();
+            continue;
+        }
+        if (mark_menu) {
+            if (b & (KEY_B | KEY_HOME)) mark_menu = false;
+            else if ((b & KEY_UP) && mark_choice) --mark_choice;
+            else if ((b & KEY_DOWN) && mark_choice+1 < sizeof(mark_choices)/sizeof(*mark_choices)) ++mark_choice;
+            else if (b & KEY_A) save_arcade_mark();
+            draw();
+            continue;
+        }
+        if (scan_menu) {
+            if (b & (KEY_B | KEY_HOME)) scan_menu = false;
+            else if (b & KEY_UP) scan_choice = 0;
+            else if (b & KEY_DOWN) scan_choice = 1;
+            else if (b & KEY_A) {
+                if (scan_choice) toggle_scan_auto();
+                else scan_now();
+            }
+            draw();
+            continue;
+        }
+#ifdef EW_CHANNEL_SCAN_TEST
+        if (channel_menu) {
+            if (b & (KEY_B | KEY_HOME)) channel_menu = false;
+            else if (b & KEY_CLEAR) scan_channels();
+#ifdef EW_RETURN_HANDOFF
+            else if (b & KEY_MINUS) toggle_global_return();
+#endif
+            else if (b & KEY_A) select_channel();
+            else nav_list(&channel_selected, &channel_top, channel_count, CHANNEL_ROWS, b);
+            draw();
+            continue;
+        }
+#endif
+        if (settings_view) {
+            handle_settings(b);
+            draw();
+            continue;
+        }
+        if (!details && !typing && (b & KEY_DELETE) && !(b & KEY_HOME)) {
+            settings_view = SETTINGS_INDEX;
+            settings_page = settings_row = 0;
+            draw();
+            continue;
+        }
+        if (b & KEY_HOME) {
+            checkpoint("EXIT", "home requested");
+            break;
+        }
+
+        if (details) {
+            if (b & KEY_B) {
+                details = false;
+                launch_error = NULL;
+            } else if ((b & KEY_DELETE) && matches && arcade_editable(&catalogue.games[results[selection]]))
+                open_arcade_marks(&catalogue.games[results[selection]]);
+            else if ((b & KEY_A) && matches) launch_game(&catalogue.games[results[selection]]);
+            else if ((b & (KEY_DOWN | KEY_RIGHT)) && info_page + 1 < info_pages()) {
+                ++info_page;
+                checkpoint("INFO", "next page");
+            } else if ((b & (KEY_UP | KEY_LEFT)) && info_page) {
+                --info_page;
+                checkpoint("INFO", "previous page");
+            }
+        } else if (typing) {
+            if (b & KEY_B) typing = false;
+            else if (b & KEY_LEFT) key_pos = (key_pos / 12) * 12 + (key_pos + 11) % 12;
+            else if (b & KEY_RIGHT) key_pos = (key_pos / 12) * 12 + (key_pos + 1) % 12;
+            else if (b & KEY_UP) key_pos = (key_pos + 24) % 36;
+            else if (b & KEY_DOWN) key_pos = (key_pos + 12) % 36;
+            else if (b & KEY_CLEAR) { query[0] = 0; refresh(); }
+            else if (b & KEY_DELETE) {
+                size_t n = strlen(query);
+                if (n) { query[n - 1] = 0; refresh(); }
+            } else if (b & KEY_A) {
+                size_t n = strlen(query);
+                if (n + 1 < sizeof(query)) {
+                    query[n] = keyboard[key_pos];
+                    query[n + 1] = 0;
+                    refresh();
+                }
+            }
+        } else if (b & KEY_B) typing = true;
+        else if (b & (KEY_PLUS | KEY_MINUS)) {
+            size_t tab = nav_platform(system_idx, sizeof(systems) / sizeof(*systems), b);
+            if (tab != system_idx) {
+                system_idx = tab;
+                refresh();
+                checkpoint("PLATFORM", systems[system_idx] ? systems[system_idx] : "ALL");
+            }
+        } else if (matches) {
+            if (b & KEY_A) {
+                details = true;
+                checkpoint("DETAILS", "opened");
+                load_info(&catalogue.games[results[selection]]);
+            } else nav_list(&selection, &list_top, matches, ROWS, b);
+        }
+        draw();
+    }
+
+end:
+    free(info_data);
+    if (cover) GRRLIB_FreeTexture(cover);
+    if (backdrop) GRRLIB_FreeTexture(backdrop);
+    free(results);
+    catalog_free(&catalogue);
+    arcade_marks_free(&arcade_marks);
+    if (font) GRRLIB_FreeTTF(font);
+    free(custom_font);
+    free(launcher_config);
+#ifdef EW_CHANNEL_SCAN_TEST
+    free(channel_ids);
+#endif
+    GRRLIB_Exit();
+    checkpoint("EXIT", "frontend done");
+    if (sd_mounted) fatUnmount("sd:");
+    return 0;
+}

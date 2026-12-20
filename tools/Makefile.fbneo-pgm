@@ -1,0 +1,34 @@
+# Local Wii PGM subset for upstream Libretro FBNeo. Keep PGM2 separate.
+FBNEO_DEFINES += -DSUBSET=\"pgm\" -DSUPPORT_SPLIT_DRIVER
+SOURCES_C += \
+  $(M68K_CPU_DIR)/m68kcpu.c \
+  $(M68K_CPU_DIR)/m68kops.c \
+  $(FBNEO_LIB_DIR)/zstd/zstddeclib.c
+
+SOURCES_CXX += \
+  $(filter-out $(PGM_DIR)/pgm_sprite_create.cpp,$(wildcard $(PGM_DIR)/*.cpp)) \
+  $(FBNEO_CPU_DIR)/m68000_intf.cpp \
+  $(FBNEO_CPU_DIR)/arm7_intf.cpp \
+  $(ARM7_CPU_DIR)/arm7.cpp \
+  $(FBNEO_CPU_DIR)/z80_intf.cpp \
+  $(Z80_CPU_DIR)/z80.cpp \
+  $(Z80_CPU_DIR)/z80ctc.cpp \
+  $(Z80_CPU_DIR)/z80daisy.cpp \
+  $(Z80_CPU_DIR)/z80pio.cpp \
+  $(FBNEO_BURN_SND_DIR)/ics2115.cpp \
+  $(FBNEO_BURN_SND_DIR)/burn_ost.cpp \
+  $(FBNEO_BURN_SND_DIR)/samples.cpp \
+  $(FBNEO_BURN_DEVICES_DIR)/8255ppi.cpp \
+  $(FBNEO_BURN_DEVICES_DIR)/eeprom.cpp \
+  $(FBNEO_BURN_DEVICES_DIR)/v3021.cpp \
+  $(FBNEO_BURN_DEVICES_DIR)/joyprocess.cpp \
+  $(FBNEO_BURN_DEVICES_DIR)/resnet.cpp \
+  $(FBNEO_BURN_DIR)/burn_bitmap.cpp \
+  $(FBNEO_BURN_DIR)/burn_led.cpp \
+  $(FBNEO_BURN_DIR)/burn_pal.cpp \
+  $(FBNEO_BURN_DIR)/burn_sha1.cpp \
+  $(FBNEO_BURN_DIR)/burn_shift.cpp \
+  $(FBNEO_BURN_DIR)/tilemap_generic.cpp \
+  $(FBNEO_BURN_DIR)/tiles_generic.cpp \
+  $(FBNEO_BURN_DIR)/vector.cpp \
+  $(FBNEO_BURNER_DIR)/cdlist.cpp
