@@ -110,8 +110,22 @@ static const char *const theme_names[] = {"默认主题", "复古机架", "自�
 #define THEME_FILE DATA_DIR "theme-choice.txt"
 #define THEME_TEMP DATA_DIR "theme-choice.tmp"
 #define THEME_BACKUP DATA_DIR "theme-choice.bak"
+static char loaded_theme_path[sizeof(CUSTOM_THEME_DIR) + 24];
+static char loaded_logo_key[24];
+enum { COVER_CACHE_SIZE = 8, COVER_DEBOUNCE_MS = 130 };
+typedef struct {
+    size_t index;
+    u32 stamp;
+    GRRLIB_texImg *tex;
+    bool valid;
+    bool has_art;
+} CoverSlot;
+static CoverSlot cover_cache[COVER_CACHE_SIZE];
+static u32 cover_lru_clock;
 static size_t cover_index = (size_t)-1;
-static bool cover_ready, widescreen;
+static size_t cover_pending_index = (size_t)-1;
+static u64 cover_pending_tick;
+static bool cover_ready, cover_pending, widescreen;
 static const unsigned char *const demo_covers[] = {cover_0, cover_1, cover_2, cover_3, cover_4, NULL};
 
 static const char keyboard[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -260,9 +274,17 @@ static GRRLIB_texImg *read_theme_logo(const char *key) {
     return logo;
 }
 
+static bool try_reuse_theme_file(const char *path) {
+    return current_theme == THEME_CUSTOM && loaded_theme_path[0] &&
+           strcmp(loaded_theme_path, path) == 0;
+}
+
 static bool apply_theme(unsigned choice) {
     GRRLIB_texImg *image = NULL, *logo = NULL;
     u32 palette[COLOR_COUNT];
+    bool reuse_backdrop = false, reuse_logo = false;
+    char resolved_path[sizeof(CUSTOM_THEME_DIR) + 24] = "";
+    const char *logo_key = "";
     memcpy(palette, choice == THEME_RACK ? rack_colors : default_colors, sizeof(palette));
     if (choice == THEME_CUSTOM) {
         const char *key = theme_keys[system_idx];
@@ -270,25 +292,60 @@ static bool apply_theme(unsigned choice) {
         bool custom = false;
         if (system_idx) {
             snprintf(path, sizeof(path), "%s%s.ewt", CUSTOM_THEME_DIR, key);
-            custom = read_theme_style(path, palette, &image, true);
+            if (try_reuse_theme_file(path)) {
+                custom = reuse_backdrop = true;
+                snprintf(resolved_path, sizeof(resolved_path), "%s", path);
+            } else if (read_theme_style(path, palette, &image, true)) {
+                custom = true;
+                snprintf(resolved_path, sizeof(resolved_path), "%s", path);
+            }
         }
-        if (!custom) custom = read_theme_style(CUSTOM_THEME_DIR "base.ewt", palette, &image, true);
-        if (!custom && !read_theme_style(DATA_DIR "theme.ewt", palette, &image, false))
-            return false;
+        if (!custom) {
+            const char *base_path = CUSTOM_THEME_DIR "base.ewt";
+            if (try_reuse_theme_file(base_path)) {
+                custom = reuse_backdrop = true;
+                snprintf(resolved_path, sizeof(resolved_path), "%s", base_path);
+            } else if (read_theme_style(base_path, palette, &image, true)) {
+                custom = true;
+                snprintf(resolved_path, sizeof(resolved_path), "%s", base_path);
+            }
+        }
+        if (!custom) {
+            const char *legacy_path = DATA_DIR "theme.ewt";
+            if (try_reuse_theme_file(legacy_path)) {
+                reuse_backdrop = true;
+                snprintf(resolved_path, sizeof(resolved_path), "%s", legacy_path);
+            } else if (read_theme_style(legacy_path, palette, &image, false)) {
+                snprintf(resolved_path, sizeof(resolved_path), "%s", legacy_path);
+            } else {
+                return false;
+            }
+        }
         if (custom) {
             checkpoint("THEME_PLATFORM", key);
-            logo = read_theme_logo(key);
+            logo_key = key;
+            if (current_theme == THEME_CUSTOM && strcmp(loaded_logo_key, key) == 0) {
+                reuse_logo = true;
+            } else {
+                logo = read_theme_logo(key);
+            }
         }
     }
-    GX_DrawDone();
-    if (backdrop) GRRLIB_FreeTexture(backdrop);
-    if (theme_logo) GRRLIB_FreeTexture(theme_logo);
-    backdrop = image;
-    theme_logo = logo;
+    if (!reuse_backdrop || !reuse_logo) GX_DrawDone();
+    if (!reuse_backdrop) {
+        if (backdrop) GRRLIB_FreeTexture(backdrop);
+        backdrop = image;
+        memcpy(colors, palette, sizeof(palette));
+        snprintf(loaded_theme_path, sizeof(loaded_theme_path), "%s", resolved_path);
+    }
+    if (!reuse_logo) {
+        if (theme_logo) GRRLIB_FreeTexture(theme_logo);
+        theme_logo = logo;
+        snprintf(loaded_logo_key, sizeof(loaded_logo_key), "%s", logo_key);
+    }
     current_theme = choice;
-    memcpy(colors, palette, sizeof(palette));
     checkpoint("THEME", choice == THEME_RACK ? "retro rack" : choice == THEME_CUSTOM ?
-               (image ? "custom backdrop" : "custom palette") : "default");
+               (backdrop ? "custom backdrop" : "custom palette") : "default");
     return true;
 }
 
@@ -348,30 +405,111 @@ static bool safe_cover_path(const char *path) {
     return *path != 0;
 }
 
-static void update_cover(size_t index) {
-    if (index == cover_index) return;
-    cover_index = index;
+static void reset_cover_cache(void) {
+    for (unsigned i = 0; i < COVER_CACHE_SIZE; ++i) {
+        cover_cache[i].valid = false;
+        cover_cache[i].has_art = false;
+        cover_cache[i].stamp = 0;
+        cover_cache[i].index = (size_t)-1;
+    }
+    cover_lru_clock = 0;
+    cover = NULL;
+    cover_index = (size_t)-1;
+    cover_pending_index = (size_t)-1;
     cover_ready = false;
-    if (!cover) return;
+    cover_pending = false;
+}
+
+static void free_cover_cache(void) {
+    for (unsigned i = 0; i < COVER_CACHE_SIZE; ++i) {
+        if (cover_cache[i].tex) {
+            GRRLIB_FreeTexture(cover_cache[i].tex);
+            cover_cache[i].tex = NULL;
+        }
+    }
+    reset_cover_cache();
+}
+
+static CoverSlot *find_cover_slot(size_t index) {
+    for (unsigned i = 0; i < COVER_CACHE_SIZE; ++i) {
+        if (cover_cache[i].valid && cover_cache[i].index == index)
+            return &cover_cache[i];
+    }
+    return NULL;
+}
+
+static void load_cover_now(size_t index) {
+    cover_index = index;
+    cover_pending = false;
+    cover_pending_index = (size_t)-1;
+    CoverSlot *hit = find_cover_slot(index);
+    if (hit) {
+        hit->stamp = ++cover_lru_clock;
+        cover = hit->has_art ? hit->tex : NULL;
+        cover_ready = hit->has_art;
+        return;
+    }
+    CoverSlot *slot = &cover_cache[0];
+    for (unsigned i = 0; i < COVER_CACHE_SIZE; ++i) {
+        if (!cover_cache[i].valid) { slot = &cover_cache[i]; break; }
+        if (cover_cache[i].stamp < slot->stamp) slot = &cover_cache[i];
+    }
+    const bool reused_tex = slot->tex != NULL;
+    if (!slot->tex) slot->tex = new_texture(COVER_W, COVER_H);
+    cover = NULL;
+    cover_ready = false;
+    if (!slot->tex) return;
     const size_t pixels = COVER_W * COVER_H * 4;
+    bool loaded = false;
     if (sample_mode) {
         if (index < sizeof(demo_covers) / sizeof(*demo_covers) && demo_covers[index]) {
-            memcpy(cover->data, demo_covers[index], pixels);
-            cover_ready = true;
+            memcpy(slot->tex->data, demo_covers[index], pixels);
+            loaded = true;
         }
     } else if (safe_cover_path(catalogue.games[index].path)) {
         char file[576];
         snprintf(file, sizeof(file), DATA_DIR "covers/%s.gx", catalogue.games[index].path);
         FILE *in = fopen(file, "rb");
         if (in) {
-            cover_ready = fread(cover->data, 1, pixels, in) == pixels && fgetc(in) == EOF && !ferror(in);
+            loaded = fread(slot->tex->data, 1, pixels, in) == pixels &&
+                     fgetc(in) == EOF && !ferror(in);
             fclose(in);
         }
     }
-    if (cover_ready) {
-        GRRLIB_FlushTex(cover);
-        GX_InvalidateTexAll();
+    slot->index = index;
+    slot->stamp = ++cover_lru_clock;
+    slot->valid = true;
+    slot->has_art = loaded;
+    if (loaded) {
+        GRRLIB_FlushTex(slot->tex);
+        if (reused_tex) GX_InvalidateTexAll();
+        cover = slot->tex;
+        cover_ready = true;
     }
+}
+
+static void update_cover(size_t index, bool immediate) {
+    if (index == cover_index && !cover_pending) return;
+    CoverSlot *hit = find_cover_slot(index);
+    if (hit) {
+        cover_index = index;
+        cover_pending = false;
+        cover_pending_index = (size_t)-1;
+        hit->stamp = ++cover_lru_clock;
+        cover = hit->has_art ? hit->tex : NULL;
+        cover_ready = hit->has_art;
+        return;
+    }
+    if (immediate || sample_mode) {
+        load_cover_now(index);
+        return;
+    }
+    cover_index = index;
+    cover = NULL;
+    cover_ready = false;
+    cover_pending = true;
+    cover_pending_index = index;
+    cover_pending_tick = gettime();
 }
 
 static bool scan_root_ready(void) {
@@ -448,7 +586,13 @@ static void load_ui_font(void) {
     size_t len;
     if (font) return;
     custom_font = read_asset(DATA_DIR "font.ttf", FONT_LIMIT, &len);
-    if (custom_font) font = GRRLIB_LoadTTF(custom_font, (s32)len);
+    if (custom_font) {
+        font = GRRLIB_LoadTTF(custom_font, (s32)len);
+        if (!font) {
+            free(custom_font);
+            custom_font = NULL;
+        }
+    }
     if (!font) font = GRRLIB_LoadTTF(demo_font, (s32)sizeof(demo_font));
 }
 
@@ -535,7 +679,7 @@ static void label(int x, int y, const char *text, unsigned size, u32 color, unsi
 }
 
 /* Only persistent catalogue titles go here; menu buffer labels remain uncached. */
-enum { TITLE_LAYOUT_COUNT = 32 };
+enum { TITLE_LAYOUT_COUNT = 64 };
 typedef struct {
     const char *source;
     unsigned size, limit, original;
@@ -625,30 +769,53 @@ static void selected_title(int x, int y, const char *title, unsigned width) {
     }
 }
 
-static void detail_title(const char *text) {
+static const char *detail_title_src;
+static wchar_t detail_title_line1[512];
+static wchar_t detail_title_line2[512];
+static bool detail_title_two_lines;
+#ifdef EW_UNIFIED_ARCADE
+static char detail_core_text[96];
+#endif
+
+static void prepare_detail_title(const char *text) {
+    if (detail_title_src == text) return;
+    detail_title_src = text;
     wchar_t title[512];
     wide_text(text, title, sizeof(title) / sizeof(*title));
     const unsigned size = 21, width = 307;
     if (GRRLIB_WidthTTFW(font, title, size) <= width) {
-        GRRLIB_PrintfTTFW(53, 181, font, title, size, colors[LIGHT]);
+        wcscpy(detail_title_line1, title);
+        detail_title_line2[0] = 0;
+        detail_title_two_lines = false;
         return;
     }
-    size_t end = 1;
-    for (; title[end]; ++end) {
-        wchar_t next = title[end];
-        title[end] = 0;
-        unsigned measured = GRRLIB_WidthTTFW(font, title, size);
-        title[end] = next;
-        if (measured > width) { --end; break; }
+    size_t low = 1, high = wcslen(title);
+    while (low < high) {
+        const size_t mid = (low + high + 1) / 2;
+        wchar_t saved = title[mid];
+        title[mid] = 0;
+        const bool fits = GRRLIB_WidthTTFW(font, title, size) <= width;
+        title[mid] = saved;
+        if (fits) low = mid;
+        else high = mid - 1;
     }
-    wchar_t next = title[end];
-    title[end] = 0;
-    GRRLIB_PrintfTTFW(53, 168, font, title, size, colors[LIGHT]);
-    title[end] = next;
-    wchar_t *second = title + end;
+    wmemcpy(detail_title_line1, title, low);
+    detail_title_line1[low] = 0;
+    const wchar_t *second = title + low;
     while (*second == L' ') ++second;
-    fit_wide(second, size, width);
-    GRRLIB_PrintfTTFW(53, 191, font, second, size, colors[LIGHT]);
+    wcscpy(detail_title_line2, second);
+    fit_wide(detail_title_line2, size, width);
+    detail_title_two_lines = true;
+}
+
+static void detail_title(const char *text) {
+    prepare_detail_title(text);
+    if (!detail_title_two_lines) {
+        GRRLIB_PrintfTTFW(53, 181, font, detail_title_line1, 21, colors[LIGHT]);
+        return;
+    }
+    GRRLIB_PrintfTTFW(53, 168, font, detail_title_line1, 21, colors[LIGHT]);
+    GRRLIB_PrintfTTFW(53, 191, font, detail_title_line2, 21, colors[LIGHT]);
 }
 
 static size_t info_pages(void) {
@@ -693,6 +860,17 @@ static void load_info(const Game *g) {
     free(info_data);
     info_data = NULL;
     info_count = info_page = 0;
+    prepare_detail_title(g->title);
+#ifdef EW_UNIFIED_ARCADE
+    detail_core_text[0] = 0;
+    const ArcadeRoute *active_core = ew_arcade_route(g->path);
+    if (active_core) {
+        LaunchOverride override_cfg;
+        const bool overridden = launch_for_game(launcher_config, g->system, g->path, &override_cfg) != LAUNCH_DEFAULT;
+        snprintf(detail_core_text, sizeof(detail_core_text), "使用核心：%s",
+                 overridden ? "自定义核心" : active_core->label);
+    }
+#endif
     if (sample_mode || !safe_cover_path(g->path)) return;
     char path[576];
     snprintf(path, sizeof(path), DATA_DIR "details/%s.ewd", g->path);
@@ -926,23 +1104,25 @@ static bool unambiguous_rom(const char *folder, const char *base) {
     DIR *dir = opendir(folder);
     if (!dir) return false;
     const size_t size = strlen(base);
-    unsigned matches = 0;
-    for (struct dirent *entry; matches < 2 && (entry = readdir(dir));) {
+    unsigned found = 0;
+    for (struct dirent *entry; found < 2 && (entry = readdir(dir));) {
+        if (entry->d_name[0] == '.') continue;
         for (const char *p = entry->d_name; *p; ++p) {
-            if (!strncasecmp(p, base, size)) { ++matches; break; }
+            if (!strncasecmp(p, base, size)) { ++found; break; }
         }
     }
     closedir(dir);
-    return matches == 1;
+    return found == 1;
 }
 
 static bool arcade_path(const char *path, const char *prefix) {
-    if (strncmp(path,prefix,strlen(prefix))) return false;
-    const char *base = strrchr(path, '/') + 1;
-    if (!strcasecmp(base,"pgm.zip")) return false;  // BIOS, not a playable set
+    if (strncmp(path, prefix, strlen(prefix))) return false;
+    const char *slash = strrchr(path, '/');
+    const char *base = slash ? slash + 1 : path;
+    if (!strcasecmp(base, "pgm.zip")) return false;  // BIOS, not a playable set
     const char *p = base;
     for (; (*p >= 'a' && *p <= 'z') || (*p >= '0' && *p <= '9') || *p == '_'; ++p) {}
-    return p != base && !strcmp(p,".zip");
+    return p != base && !strcmp(p, ".zip");
 }
 
 #ifdef EW_RETURN_HANDOFF
@@ -1037,7 +1217,12 @@ static void launch_game(const Game *g) {
     }
 
     // The upstream autoboot argument pair is the ROM's actual directory and basename.
-    char *base = strrchr(folder,'/');
+    char *base = strrchr(folder, '/');
+    if (!base) {
+        launch_error = "游戏路径无效";
+        checkpoint("LAUNCH_FAIL", "missing path separator");
+        return;
+    }
     *base++ = 0;
     if (!is_arcade && !unambiguous_rom(folder, base)) {
         launch_error = "游戏文件名重复或相似";
@@ -1329,11 +1514,11 @@ static void scan_now(void) {
     const bool saved = preserve_list(&fresh);
     memset(title_layouts, 0, sizeof(title_layouts));
     next_title_layout = 0;
+    detail_title_src = NULL;
     catalog_free(&catalogue);
     catalogue = fresh;
     sample_mode = false;
-    cover_index = (size_t)-1;
-    cover_ready = false;
+    reset_cover_cache();
     marquee_title = NULL;
     refresh();
     for (size_t i = 0; *selected && i < matches; ++i) {
@@ -1582,7 +1767,9 @@ static void draw(void) {
     if (matches) {
         const size_t index = results[selection];
         g = &catalogue.games[index];
-        update_cover(index);
+        update_cover(index, details);
+    } else {
+        cover_pending = false;
     }
 
     box(left, top, split - left - 10, bottom - top, colors[PANEL]);
@@ -1602,13 +1789,8 @@ static void draw(void) {
             label(53, 356, g->path, 16, colors[MUTED], 307);
         }
 #ifdef EW_UNIFIED_ARCADE
-        const ArcadeRoute *active_core=ew_arcade_route(g->path);
-        if (active_core && !launch_error) {
-            LaunchOverride selection;
-            const bool overridden=launch_for_game(launcher_config,g->system,g->path,&selection)!=LAUNCH_DEFAULT;
-            snprintf(buf,sizeof(buf),"使用核心：%s",overridden?"自定义核心":active_core->label);
-            label(53, 395, buf, 15, colors[MUTED], 307);
-        }
+        if (detail_core_text[0] && !launch_error)
+            label(53, 395, detail_core_text, 15, colors[MUTED], 307);
 #endif
         if (launch_error) label(53, 395, launch_error, 15, colors[EDGE], 307);
     } else {
@@ -1657,8 +1839,8 @@ static void draw(void) {
             const int y = 277 + (int)(i / 12) * 36;
             box(x, y, 43, 31, colors[i == key_pos ? FOCUS : PANEL]);
             if (i == key_pos) box(x + 3, y + 27, 37, 2, colors[EDGE]);
-            const char letter[] = {keyboard[i], 0};
-            label(x + 14, y + 4, letter, 19, colors[LIGHT], 29);
+            const wchar_t letter[2] = {(wchar_t)keyboard[i], 0};
+            GRRLIB_PrintfTTFW(x + 14, y + 4, font, letter, 19, colors[LIGHT]);
         }
         label(38, 398, "方向键 选字    A 输入    1 清空    2 删除    B 返回", 17, colors[LIGHT], 564);
     } else {
@@ -1776,9 +1958,9 @@ int main(int argc, char **argv) {
         checkpoint("ERROR", "cannot allocate search results");
         goto end;
     }
-    cover = new_texture(COVER_W, COVER_H);
     refresh();
     restore_selection();
+    if (matches) load_cover_now(results[selection]);
     checkpoint("UI", "first draw begin");
     draw();
     checkpoint("UI", "first draw complete");
@@ -1786,7 +1968,18 @@ int main(int argc, char **argv) {
     for (;;) {
         u32 b = input();
         if (!b) {
-            if (marquee_title && marquee_overflow && marquee_offset() != marquee_last) draw();
+            bool need_draw = false;
+            if (cover_pending && matches && !details && !mark_menu && !scan_menu && !settings_view
+#ifdef EW_CHANNEL_SCAN_TEST
+                && !channel_menu
+#endif
+                && ticks_to_millisecs(gettime() - cover_pending_tick) >= COVER_DEBOUNCE_MS) {
+                load_cover_now(cover_pending_index);
+                need_draw = true;
+            }
+            if (marquee_title && marquee_overflow && marquee_offset() != marquee_last)
+                need_draw = true;
+            if (need_draw) draw();
             else VIDEO_WaitVSync();
             continue;
         }
@@ -1867,7 +2060,9 @@ int main(int argc, char **argv) {
                 if (n + 1 < sizeof(query)) {
                     query[n] = keyboard[key_pos];
                     query[n + 1] = 0;
-                    refresh();
+                    matches = catalog_filter(&catalogue, query, results, matches);
+                    selection = list_top = 0;
+                    details = false;
                 }
             }
         } else if (b & KEY_B) typing = true;
@@ -1891,7 +2086,7 @@ int main(int argc, char **argv) {
 
 end:
     free(info_data);
-    if (cover) GRRLIB_FreeTexture(cover);
+    free_cover_cache();
     if (backdrop) GRRLIB_FreeTexture(backdrop);
     if (theme_logo) GRRLIB_FreeTexture(theme_logo);
     free(results);

@@ -122,19 +122,35 @@ static bool match(const Game *g, const char *query, const char *key) {
     return false;
 }
 
-size_t catalog_search(const Catalog *c, const char *query, const char *system, size_t *indices) {
-    char key[128];
+static void make_search_key(const char *query, char *key, size_t cap) {
     size_t n = 0;
-    for (const unsigned char *p = (const unsigned char *)query; *p && n < sizeof(key) - 1; ++p) {
+    for (const unsigned char *p = (const unsigned char *)query; *p && n + 1 < cap; ++p) {
         if (*p >= 128) { n = 0; break; } // Do not turn a Chinese query into an unrelated ASCII match.
         if (ascii_key_char(*p)) key[n++] = fold((char)*p);
     }
     key[n] = '\0';
+}
+
+size_t catalog_search(const Catalog *c, const char *query, const char *system, size_t *indices) {
+    char key[128];
+    make_search_key(query, key, sizeof(key));
 
     size_t top = 0;
     for (size_t i = 0; i < c->count; ++i) {
         const Game *g = &c->games[i];
         if ((!system || strcmp(system, g->system) == 0) && match(g, query, key)) indices[top++] = i;
+    }
+    return top;
+}
+
+size_t catalog_filter(const Catalog *c, const char *query, size_t *indices, size_t count) {
+    char key[128];
+    make_search_key(query, key, sizeof(key));
+
+    size_t top = 0;
+    for (size_t i = 0; i < count; ++i) {
+        const size_t idx = indices[i];
+        if (idx < c->count && match(&c->games[idx], query, key)) indices[top++] = idx;
     }
     return top;
 }

@@ -28,6 +28,17 @@ int main(int argc, char **argv) {
     assert(catalog_search(&catalog, "超级马里奥", NULL, out) == 1);
     assert(catalog_search(&catalog, "chaojimaliao", NULL, out) == 1);
     assert(catalog_search(&catalog, "not found", NULL, out) == 0);
+    size_t n = catalog_search(&catalog, "", NULL, out);
+    assert(n == 6);
+    n = catalog_filter(&catalog, "S", out, n);
+    assert(n == catalog_search(&catalog, "S", NULL, out));
+    n = catalog_filter(&catalog, "SE", out, n);
+    n = catalog_filter(&catalog, "SED", out, n);
+    assert(n == 3);
+    n = catalog_search(&catalog, "", "GBA", out);
+    n = catalog_filter(&catalog, "Z", out, n);
+    n = catalog_filter(&catalog, "ZELDA", out, n);
+    assert(n == 1 && strcmp(catalog.games[out[0]].path, "gba/Minish-demo.gba") == 0);
     catalog_free(&catalog);
     text = malloc(24);
     assert(text);
