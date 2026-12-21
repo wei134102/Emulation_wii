@@ -1,7 +1,8 @@
-# Local builds, packages, emulator profiles and diagnostics
+# Local builds, packages, exports, emulator profiles and diagnostics
 /build/
 /dist/
 /build-assets/
+/export/
 /out/
 /diagnostics/
 /logs/
@@ -14,6 +15,8 @@
 /savestates/
 /sd-card/
 /sd-backups/
+/sd-export/
+/sd-staging/
 **/Dump/Textures/
 
 # Local arcade test fixtures and generated imports (keep the source title tables)
@@ -22,12 +25,16 @@
 /data/pgm-cn-import/catalog.tsv
 /data/pgm-cn-import/font.ttf
 
-# Machine-local or SD state (not example configs)
+# Machine-local, credentials or SD runtime state (not example configs)
 .env
 .env.*
 !.env.example
 *.local.cfg
 *.local.ini
+*.pem
+*.key
+*.p12
+*.pfx
 scan-cache.tsv
 scan-cache.bak
 scan-cache.tmp
@@ -41,44 +48,118 @@ resume.txt
 resume.bak
 resume.tmp
 debug.enable
+Export-Report.json
 *.log
 
-# Compiled outputs, temporary archives, disc images and game dumps
+# Compiled outputs, PyInstaller specs, patch leftovers and generated media/fonts
 *.o
 *.obj
+*.d
 *.a
+*.lib
 *.elf
 *.dol
 *.exe
 *.dll
 *.so
+*.pdb
+*.ilk
+*.exp
+*.su
+*.gch
 *.wps
 *.wad
 *.map
+*.spec
+*.orig
+*.rej
+*.ewt
+*.ewd
+*.gx
+*.ttf
+*.otf
+*.ttc
+
+# Temporary archives, disc images, game ROMs and emulator saves/dumps
 *.zip
 *.7z
 *.rar
+*.tar
+*.tar.gz
+*.tgz
+*.gz
+*.xz
+*.zst
 *.raw
 *.iso
 *.wbfs
 *.rvz
+*.gcz
+*.gcm
+*.ciso
+*.wia
 *.chd
+*.cue
 *.nes
 *.sfc
 *.smc
+*.gb
+*.gbc
 *.gba
+*.nds
+*.n64
+*.z64
+*.v64
 *.sav
 *.srm
+*.sram
+*.eep
+*.fla
+*.rtc
+*.nv
+*.hi
 *.state
 *.state.auto
+*.dtm
+*.dmp
 *.tmp
 *.bak
 
-# Python/IDE/OS generated state
+# Python, IDE, AI tools and OS generated state
 __pycache__/
 *.pyc
+*.pyo
+*.pyd
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.coverage
+htmlcov/
+*.egg-info/
 .venv/
+venv/
+env/
 /.vs/
+.vscode/
+.idea/
+*.code-workspace
+*.swp
+*.swo
+*~
+.claude/
+.codex/
+.cursor/
+.windsurf/
+.gemini/
 .DS_Store
 Thumbs.db
+ehthumbs.db
+desktop.ini
+*.lnk
+~$*
+
+# Local card migration and rollback copies
+/SD READY/
+/SD READY.*/
+*.rollback-*/

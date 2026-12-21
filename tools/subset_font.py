@@ -30,6 +30,7 @@ def make_font(source: Path, catalogue: Path, output: Path, details: Path | None 
               scan_rom_root: Path | None = None, previous_font: Path | None = None) -> None:
     corpus = (ROOT / "source" / "main.c").read_text(encoding="utf-8")
     corpus += catalogue.read_text(encoding="utf-8")
+    corpus += (ROOT / "source" / "m92_game.h").read_text(encoding="utf-8")
     for header in ("pgm_verified.h", "psikyo_verified.h"):
         index = ROOT / "source" / header
         if not index.is_file():

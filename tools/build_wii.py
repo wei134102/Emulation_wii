@@ -34,7 +34,7 @@ def embed(name: str, data: bytes) -> str:
     return f"static const unsigned char {name}[] = {{\n" + ",\n".join(rows) + "\n};\n"
 
 def build(sdk: Path, source_font: Path, license_file: Path, installed_grrlib: bool, pgm_batch_test: bool = False, pgm_library_test: bool = False, input_scan_test: bool = False,
-          scan_rom_root: Path | None = None, hardware_return_test: bool = False, channel_scan_test: bool = False, return_handoff: bool = False) -> None:
+          scan_rom_root: Path | None = None, hardware_return_test: bool = False, channel_scan_test: bool = False, return_handoff: bool = False, sd_layout: bool = False, unified_arcade: bool = False, token_pgm_psikyo: bool = False) -> None:
     BUILD.mkdir(parents=True, exist_ok=True)
     APP.mkdir(parents=True, exist_ok=True)
     write_initials(BUILD / "han_initials.h")
@@ -64,6 +64,12 @@ def build(sdk: Path, source_font: Path, license_file: Path, installed_grrlib: bo
 
     arch = ["-DGEKKO", "-DHW_RVL", "-mrvl", "-mcpu=750", "-meabi", "-mhard-float"]
     common = arch + ["-O2", "-ffunction-sections", "-fdata-sections", "-Wall", "-Wextra"]
+    if sd_layout:
+        common.append("-DEW_SD_LAYOUT")
+    if unified_arcade:
+        common.append("-DEW_UNIFIED_ARCADE")
+    if token_pgm_psikyo:
+        common.append("-DEW_TOKEN_PGM_PSIKYO")
     if pgm_batch_test:
         common.append('-DEW_PGM_BATCH_TEST')
     if pgm_library_test:

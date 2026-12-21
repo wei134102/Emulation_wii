@@ -30,9 +30,9 @@ def adapt(entry, root):
             raise ValueError("忽略主题目录之外的文件")
         return path
 
-    def save(key, rank, value, folder):
+    def save(key, rank, value, folder, tiled=False):
         if value and rank >= options.get(key, (-1, "", folder))[0]:
-            options[key] = (rank, value.strip(), folder)
+            options[key] = (rank, value.strip(), folder, tiled)
 
     def visit(file, depth=0):
         if file in seen:
@@ -63,11 +63,21 @@ def adapt(entry, root):
                     name = el.get("name", "").lower()
                     is_bg = any(v in name for v in ("background", "backdrop", "wallpaper")) or name == "bg"
                     if el.tag == "image" and is_bg:
-                        save("image", rank, el.findtext("path"), file.parent)
+                        tiled = resolve(el.findtext("tile", "").strip()).lower() in ("true", "1")
+                        save("image", rank, el.findtext("path"), file.parent, tiled)
                         save("bg", rank, el.findtext("color"), file.parent)
                     elif el.tag in ("rectangle", "text") and is_bg:
                         save("bg", rank, el.findtext("color"), file.parent)
                         save("bg", rank, el.findtext("backgroundColor"), file.parent)
+                    elif el.tag == "image":
+                        path = resolve(el.findtext("path", "").strip())
+                        if path:
+                            try:
+                                resource = local(file.parent, path)
+                                status = "not rendered" if resource.is_file() else "missing"
+                                warnings.add(f"{name or 'image'}: {resource.relative_to(root).as_posix()} ({status})")
+                            except ValueError:
+                                warnings.add(f"{name or 'image'}: resource outside theme root")
                     elif el.tag in ("textlist", "carousel", "grid"):
                         save("accent", rank, el.findtext("selectorColor") or el.findtext("selectorColorStart"), file.parent)
                         save("text", rank, el.findtext("selectedColor") or el.findtext("selectedItemColor"), file.parent)
@@ -110,9 +120,17 @@ def adapt(entry, root):
 
     image = b""
     if "image" in options:
-        _, value, folder = options["image"]
+        _, value, folder, tiled = options["image"]
         try:
-            art = ImageOps.fit(load_bitmap(local(folder, resolve(value))), BACKDROP, Image.Resampling.LANCZOS)
+            art = load_bitmap(local(folder, resolve(value)))
+            if tiled:
+                canvas = Image.new("RGBA", BACKDROP)
+                for y in range(0, BACKDROP[1], art.height):
+                    for x in range(0, BACKDROP[0], art.width):
+                        canvas.paste(art, (x, y))
+                art = canvas
+            else:
+                art = ImageOps.fit(art, BACKDROP, Image.Resampling.LANCZOS)
             flat = Image.new("RGBA", BACKDROP, (*base, 255))
             flat.alpha_composite(art)
             image = gx_rgba8(Image.blend(Image.new("RGBA", BACKDROP, (*base, 255)), flat, .32))
@@ -122,6 +140,26 @@ def adapt(entry, root):
         raise ValueError("这个主题没有找到可适配的基础配色或位图背景。")
     colors = b"".join(bytes((*c, 255)) for c in (base, panel, focus, edge, light, muted))
     return b"EWT1" + colors + image, bool(image), sorted(warnings)
+
+
+def save_preview(data, path):
+    """Decode the exported texture so the preview reflects the Wii payload."""
+    if len(data) == 28:
+        preview = Image.new("RGBA", BACKDROP, tuple(data[4:8]))
+    elif len(data) == 28 + BACKDROP[0] * BACKDROP[1] * 4:
+        preview = Image.new("RGBA", BACKDROP)
+        pixels = preview.load()
+        offset = 28
+        for y in range(0, BACKDROP[1], 4):
+            for x in range(0, BACKDROP[0], 4):
+                for i in range(16):
+                    ar = offset + i * 2
+                    pixels[x + i % 4, y + i // 4] = (data[ar + 1], data[ar + 32], data[ar + 33], data[ar])
+                offset += 64
+    else:
+        raise ValueError("invalid theme preview payload")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    preview.save(path, format="PNG")
 
 
 def export(entry, root, output):
@@ -148,8 +186,8 @@ def gui():
         value = filedialog.askopenfilename(filetypes=[("主题 XML", "*.xml")]) if xml else filedialog.askdirectory()
         if value:
             var.set(value)
-            if xml and not rootdir.get():
-                rootdir.set(str(Path(value).parent))
+            if var is rootdir and not entry.get() and (Path(value) / "theme.xml").is_file():
+                entry.set(str(Path(value) / "theme.xml"))
 
     for n, (label, var, xml) in enumerate((("主题 XML", entry, True), ("主题根目录", rootdir, False),
                                            ("导出目录 / SD 根目录", output, False)), start=2):
@@ -185,9 +223,17 @@ if __name__ == "__main__":
         parser.add_argument("theme", type=Path)
         parser.add_argument("--root", type=Path)
         parser.add_argument("--out", type=Path, required=True)
+        parser.add_argument("--system", help="system directory within the theme pack (e.g. nes)")
+        parser.add_argument("--preview", type=Path, help="write a PNG of the Wii background (not an in-game screenshot)")
         args = parser.parse_args()
+        root = args.root or (args.theme if args.theme.is_dir() else args.theme.parent)
+        if args.system and (not args.theme.is_dir() or not re.fullmatch(r"[A-Za-z0-9_-]+", args.system)):
+            parser.error("--system requires a theme directory and a single system folder name")
+        entry = (args.theme / args.system / "theme.xml" if args.system else args.theme / "theme.xml") if args.theme.is_dir() else args.theme
         try:
-            path, bg, notes = export(args.theme, args.root or args.theme.parent, args.out)
+            path, bg, notes = export(entry, root, args.out)
+            if args.preview:
+                save_preview(path.read_bytes(), args.preview)
         except (OSError, ValueError, ET.ParseError) as e:
             parser.error(str(e))
         print(path, "| background:", bg)

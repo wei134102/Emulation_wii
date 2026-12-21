@@ -29,3 +29,60 @@
 1. 接通 FBNeo Batch 的前端直启：只测 KOV 已知可玩集，检查裸 Wii 手柄投币/开始、退出、选中项恢复；保留旧 HBC 入口作为回退。
 2. 用三款候选验证从中文列表进入游戏、母版/BIOS 路径、日志；测试缺核心、缺 ROM 不黑屏。扩展 Windows 导入器直接扫描街机文件夹并用驱动表生成 gamelist，同时保留用户覆盖。
 3. 按类似流程验证彩京，再加单游戏核心覆盖和版本折叠。封面、详情、中文和主题沿用现有资源流程。
+
+### M92: curated arcade sets
+
+Install the separate Wii MAME2003-Plus M92 app at
+sd:/apps/ew_mame2003plus_m92/boot.dol. Place matching ZIPs directly in sd:/roms/mame2003/.
+Accepted filenames: nbbatman.zip, hook.zip, uccops.zip, gunforc2.zip, inthunt.zip,
+and rtypeleo.zip. If startup is using a saved list, open Settings
+(2 / Y), enter ROM scanning and run Scan Now. The games appear in All and the
+M92 tab. They are labeled pending hardware validation and is not covered by the
+PGM / Psikyo status editor. Search by nbbatman, renzhebangqiu or rzbq.
+
+Details A passes the stock Wii split arguments: the DOL path, actual ROM
+folder sd:/roms/mame2003, and the selected filename. No other MAME ZIPs are
+auto-added by this narrowly scoped integration.
+
+### CN20: M92 return to the existing library channel
+The default M92 Wii core receives the validated, selected installed channel
+only when the global Return switch is enabled and the game selection was saved.
+Wii RetroArch then asks IOS to open that title on normal Quit, after unloading
+content and closing its log. No channel is installed or changed. Missing or
+unavailable titles retain the normal exit. Launching the emulator directly from
+HBC supplies no return argument; this intentionally behaves as before.
+Custom emulator overrides still use the established callback when supported.
+
+Keep sd:/apps/emulation_wii_channel_test/frontend.dol and
+sd:/apps/ew_mame2003plus_m92/boot.dol together as a versioned pair. Existing
+configs, logs, ROMs and the installed channel remain unchanged. The return
+test is: open the library through the Wii forwarder, launch an M92 game that
+is not the first in the list, then choose Quit RetroArch. Verify that the
+library returns and the same game is selected. Dolphin verifies the standard
+launch/exit and the missing-channel fallback; the installed-channel round
+trip requires physical Wii verification.
+
+## 大容量 SD 卡目录布局
+
+正式的转发器指向 `sd:/apps/emulation_wii/frontend.dol`。Homebrew Channel 也可从同目录的 `boot.dol` 打开前端。测试目录 `emulation_wii_channel_test` 不再是新版入口，旧转发器需一次性改目标；不替换或安装 WAD。
+
+默认启动路径：
+
+| 平台 | 核心路径（相对于 `sd:/apps/emulation_wii/`） |
+| --- | --- |
+| FC | `cores/fc/boot.dol` |
+| SFC | `cores/sfc/boot.dol` |
+| GBA | `cores/gba/boot.dol` |
+| PGM | `cores/fbneo_pgm/boot.dol` |
+| 彩京 | `cores/fbneo_psikyo/boot.dol` |
+| MAME M92 | `cores/mame_m92/boot.dol` |
+
+ROM 路径仍是 `sd:/roms/`；现有 FBNeo 的 `sd:/retroarch/system` 保持原位置。RetroArch 核心的选项、存档、即时存档、配置和重映射按核心隔离。GX 模拟器的既有根目录数据（`fceugx/`、`snes9xgx/`、`vbagx/`）原地保留。MD 不在当前副本。17 组 MAME 2003-Plus 已按同一目录规范放入 `cores/mame_core*/`，每组的 DOL、配置和驱动清单独立。专用 M92 核心保持不变。
+
+本机迁移顺序：`tools/build_sd_layout.py` 编译两个前端入口；`tools/relink_sd_layout_cores.py` 用现有静态库重链接三份街机加载器；`tools/stage_sd_layout.py` 复制并核验包；`tools/install_sd_layout_copy.ps1` 只调整仓库内的 `SD READY` 副本，旧目录移到同级 `SD READY.rollback-*`。
+
+### MAME 2003-Plus 分组包
+- `tools/relink_sd_mame_groups.py` 按已验证包的 17 份驱动清单重链接，不重新划分驱动。
+- `tools/install_sd_mame_groups.py` 只往本机 `SD READY` 增加对应目录，不覆盖既有核心。
+- `apps/emulation_wii/mame-groups.tsv` 记录每组 DOL、ROM 路径、样本和哈希。两个 CoreG 分组共用 `roms/mame2003plus/CoreG/`，用各自的 `drivers.txt` 区分。此次不复制 ROM。
+- 分组包先完成目录迁移，尚未加入前端 ROM 扫描、启动分配或返回频道流程。原 M92 的入口、扫描和返回配置保持不变。

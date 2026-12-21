@@ -3,10 +3,13 @@ Run with a fixture from make_media_fixture.py and the built SD front end.
 """
 import argparse
 from pathlib import Path
+from hashlib import sha256
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--dolphin", required=True, type=Path)
 parser.add_argument("--fixture", required=True, type=Path)
+parser.add_argument("--screenshots", type=Path, help="directory for integration screenshots")
+parser.add_argument("--dol", type=Path, help="explicit DOL under test; default is legacy boot.dol")
 parser.add_argument("variant", choices=("theme-a","theme-b","invalid-theme","missing-theme"))
 args = parser.parse_args()
 variant = args.variant
@@ -15,7 +18,8 @@ from PIL import Image
 
 base=Path(__file__).resolve().parents[1]
 exe=args.dolphin.resolve()
-dol=base/"dist/apps/emulation_wii/boot.dol"
+dol=(args.dol or base/"dist/apps/emulation_wii/boot.dol").resolve()
+print("DOL", dol, "SHA256", sha256(dol.read_bytes()).hexdigest(), flush=True)
 prof=Path(tempfile.mkdtemp(prefix="nav-e2e-",dir=base/"build"))
 cfg=prof/"Config"
 cfg.mkdir()
@@ -109,7 +113,8 @@ def acquire(test, name, ignored=()):
                 with Image.open(frame) as source:
                     im=source.convert("RGB")
                 if im.size==(640,480) and test(im):
-                    dest=base/"dist"/f"Media-060-{name}.png"
+                    dest=(args.screenshots or base/"dist")/f"Media-060-{name}.png"
+                    dest.parent.mkdir(parents=True, exist_ok=True)
                     im.save(dest)
                     return im
             except OSError:
@@ -178,7 +183,9 @@ finally:
     s.close()
     if raw.exists():
         checks=[b"THEME  "+{"theme-a":b"custom backdrop","theme-b":b"custom backdrop",
-                           "missing-theme":b"default","invalid-theme":b"invalid data; default"}[variant]]
+                           "missing-theme":b"default","invalid-theme":b"default"}[variant]]
+        if variant=="missing-theme": checks += [b"THEME  missing asset"]
+        if variant=="invalid-theme": checks += [b"THEME  invalid asset"]
         if variant=="theme-a": checks += [b"INFO  loaded",b"INFO  next page",b"INFO  previous page"]
         with raw.open("rb") as stream,mmap.mmap(stream.fileno(),0,access=mmap.ACCESS_READ) as disk:
             assert all(disk.find(check)>=0 for check in checks), checks

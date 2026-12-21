@@ -8,7 +8,8 @@ from pathlib import Path
 from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from adapt_theme import adapt, export
+from adapt_theme import adapt, export, save_preview
+from export_theme_bundle import build as theme_bundle
 from import_gamelists import compile_catalog, game_details
 from texture import COVER, BACKDROP, gx_rgba8
 
@@ -42,6 +43,47 @@ class MediaTest(unittest.TestCase):
         self.assertEqual(len(data), 28 + BACKDROP[0] * BACKDROP[1] * 4)
         self.assertEqual(data[:4], b"EWT1")
         self.assertGreater(data[12], data[14])
+
+    def test_nested_theme_pack_preserves_tile_period_and_reports_ignored_logo(self):
+        system = self.root / "nes"
+        system.mkdir()
+        entry = system / "theme.xml"
+        entry.write_text('<theme><include>../shared.xml</include><view name="basic">'
+                         '<image name="logo"><path>logo.svg</path></image></view></theme>', encoding="utf-8")
+        (system / "logo.svg").write_text("<svg/>", encoding="utf-8")
+        (self.root / "shared.xml").write_text('<theme><view name="basic"><image name="background">'
+                         '<path>tile.png</path><tile>true</tile></image></view></theme>', encoding="utf-8")
+        art = Image.new("RGBA", (32,32), (250, 0, 0, 255))
+        art.paste((0,0,250,255), (16,0,32,32))
+        art.save(self.root / "tile.png")
+        data, bg, warnings = adapt(entry, self.root)
+        self.assertTrue(bg)
+        self.assertIn("logo: nes/logo.svg (not rendered)", warnings)
+        preview = self.root / "preview.png"
+        save_preview(data, preview)
+        with Image.open(preview) as img:
+            pts = [img.getpixel((x, 0)) for x in (0, 16, 32, 48, 319)]
+        self.assertEqual(pts[0], pts[2])
+        self.assertEqual(pts[1], pts[3])
+        self.assertEqual(pts[1], pts[4])
+        self.assertNotEqual(pts[0], pts[1])
+
+    def test_per_system_bundle_has_shared_style_and_distinct_badges(self):
+        for key, color in ((".", "304060"), ("nes", "993322"), ("snes", "226633")):
+            folder = self.root / key
+            folder.mkdir(exist_ok=True)
+            (folder/"theme.xml").write_text(f"""<theme><view name="basic"><rectangle name="background">
+                    <color>{color}</color></rectangle></view></theme>""",encoding="utf-8")
+        out = self.root/"out"
+        theme_bundle(self.root,out)
+        pack = out/"apps/emulation_wii/themes/custom"
+        self.assertTrue((pack/"base.ewt").is_file())
+        self.assertNotEqual((pack/"nes.ewt").read_bytes(), (pack/"snes.ewt").read_bytes())
+        self.assertFalse((pack/"gba.ewt").exists())
+        self.assertEqual((pack/"gba.gx").stat().st_size,128*48*4)
+        self.assertNotEqual((pack/"snes.gx").read_bytes(),(pack/"gba.gx").read_bytes())
+        with self.assertRaises(ValueError):
+            theme_bundle(self.root,out)
 
     def test_unsupported_theme_raises_without_export(self):
         (self.root / "theme.xml").write_text(

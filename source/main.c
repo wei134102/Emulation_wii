@@ -14,7 +14,9 @@
 
 #include "catalog.h"
 #include "arcade_marks.h"
+#include "arcade_route.h"
 #include "rom_scan.h"
+#include "m92_game.h"
 #include "launcher_config.h"
 #include "assets.h"
 #include "navigation.h"
@@ -29,11 +31,29 @@
 #endif
 #ifdef EW_RETURN_HANDOFF
 #include "return_policy.h"
+#include "m92_return_arg.h"
 #include <ogc/ios.h>
 #define RETURN_DISABLED_FILE DATA_DIR "return-disabled.flag"
 #endif
 
-#if defined(EW_HARDWARE_RETURN_TEST)
+#if defined(EW_SD_LAYOUT)
+#include "hardware_test_paths.h"
+#define DATA_DIR EW_HW_TEST_DIR
+#define PGM_BOOT_DOL DATA_DIR "cores/fbneo_pgm/boot.dol"
+#define FC_BOOT_DOL DATA_DIR "cores/fc/boot.dol"
+#define SFC_BOOT_DOL DATA_DIR "cores/sfc/boot.dol"
+#define GBA_BOOT_DOL DATA_DIR "cores/gba/boot.dol"
+#define PSIKYO_BOOT_DOL DATA_DIR "cores/fbneo_psikyo/boot.dol"
+#else
+#define FC_BOOT_DOL "sd:/apps/fceugx/boot.dol"
+#define SFC_BOOT_DOL "sd:/apps/snes9xgx/boot.dol"
+#define GBA_BOOT_DOL "sd:/apps/vbagx/boot.dol"
+#define PSIKYO_BOOT_DOL "sd:/apps/ew_fbneo_psikyo/boot.dol"
+#endif
+
+#if defined(EW_SD_LAYOUT)
+/* Paths are defined above. */
+#elif defined(EW_HARDWARE_RETURN_TEST)
 #include "hardware_test_paths.h"
 #define DATA_DIR EW_HW_TEST_DIR
 #define PGM_BOOT_DOL "sd:/apps/ew_fbneo_pgm_multi_batch/boot.dol"
@@ -52,8 +72,13 @@
 #define ARCADE_MARK_FILE DATA_DIR "arcade-status.tsv"
 #define ARCADE_MARK_TEMP DATA_DIR "arcade-status.tmp"
 #define ARCADE_MARK_BACKUP DATA_DIR "arcade-status.bak"
+#ifdef EW_UNIFIED_ARCADE
+#define SCAN_CACHE DATA_DIR "scan-cache-v2.tsv"
+#define SCAN_CACHE_PREV DATA_DIR "scan-cache-v2.bak"
+#else
 #define SCAN_CACHE DATA_DIR "scan-cache.tsv"
 #define SCAN_CACHE_PREV DATA_DIR "scan-cache.bak"
+#endif
 #define SCAN_CACHE_TEMP DATA_DIR "scan-cache.tmp"
 #define TEXT_LIMIT (12u * 1024u * 1024u)
 #define FONT_LIMIT (16u * 1024u * 1024u)
@@ -75,7 +100,10 @@ static const u32 rack_colors[COLOR_COUNT] = {
     0x101723ff, 0x202e3fff, 0x394354ff, 0xffd477ff, 0xf6eee0ff, 0xbcc7d4ff
 };
 static u32 colors[COLOR_COUNT];
-static GRRLIB_texImg *cover, *backdrop;
+static GRRLIB_texImg *cover, *backdrop, *theme_logo;
+#define LOGO_W 128
+#define LOGO_H 48
+#define CUSTOM_THEME_DIR DATA_DIR "themes/custom/"
 enum { THEME_DEFAULT, THEME_RACK, THEME_CUSTOM };
 static unsigned current_theme;
 static const char *const theme_names[] = {"默认主题", "复古机架", "自定义主题"};
@@ -87,7 +115,25 @@ static bool cover_ready, widescreen;
 static const unsigned char *const demo_covers[] = {cover_0, cover_1, cover_2, cover_3, cover_4, NULL};
 
 static const char keyboard[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-static const char *const systems[] = {NULL, "FC", "SFC", "GBA", "PGM", "PSIKYO"};
+#define M92_PATH(path, title, alias, keys) if (!strcmp(relative, path)) return true;
+static bool m92_launchable(const char *relative) {
+    M92_GAMES(M92_PATH)
+    return false;
+}
+#undef M92_PATH
+
+static const char *const systems[] = {NULL, "FC", "SFC", "GBA", "PGM", "PSIKYO", M92_SYSTEM
+#ifdef EW_UNIFIED_ARCADE
+, "CPS", "NEOGEO"
+#endif
+};
+static const char *const theme_keys[] = {"base", "nes", "snes", "gba", "pgm", "psikyo", "mame"
+#ifdef EW_UNIFIED_ARCADE
+    , "cps", "neogeo"
+#endif
+};
+_Static_assert(sizeof(theme_keys) / sizeof(*theme_keys) == sizeof(systems) / sizeof(*systems),
+               "theme keys must follow the stable platform order");
 static char query[26];
 static size_t selection, list_top, matches, system_idx, key_pos;
 static bool typing, details, fallback_warning, sample_mode;
@@ -155,39 +201,100 @@ static GRRLIB_texImg *new_texture(unsigned w, unsigned h) {
     return t;
 }
 
+static bool read_theme_style(const char *path, u32 *palette, GRRLIB_texImg **image, bool quiet_missing) {
+    const size_t head = 4 + 4 * COLOR_COUNT, pixels = BACK_W * BACK_H * 4;
+    unsigned char data[4 + 4 * COLOR_COUNT];
+    FILE *file = fopen(path, "rb");
+    if (!file) {
+        if (!quiet_missing || errno != ENOENT)
+            checkpoint("THEME", errno == ENOENT ? "missing asset" : "open failed");
+        return false;
+    }
+    long length = -1;
+    if (!fseek(file, 0, SEEK_END)) length = ftell(file);
+    if ((length != (long)head && length != (long)(head + pixels)) ||
+        fseek(file, 0, SEEK_SET) || fread(data, 1, head, file) != head ||
+        memcmp(data, "EWT1", 4)) {
+        checkpoint("THEME", "invalid asset");
+        fclose(file);
+        return false;
+    }
+    if (length == (long)(head + pixels)) {
+        GRRLIB_texImg *candidate = new_texture(BACK_W, BACK_H);
+        if (!candidate || fread(candidate->data, 1, pixels, file) != pixels) {
+            checkpoint("THEME", candidate ? "short texture read" : "texture allocation failed");
+            if (candidate) GRRLIB_FreeTexture(candidate);
+            fclose(file);
+            return false;
+        }
+        GRRLIB_FlushTex(candidate);
+        *image = candidate;
+    }
+    fclose(file);
+    for (size_t i = 0; i < COLOR_COUNT; ++i) {
+        const unsigned char *v = data + 4 + i * 4;
+        palette[i] = ((u32)v[0] << 24) | ((u32)v[1] << 16) | ((u32)v[2] << 8) | 255u;
+    }
+    return true;
+}
+
+static GRRLIB_texImg *read_theme_logo(const char *key) {
+    char path[sizeof(CUSTOM_THEME_DIR) + 20];
+    snprintf(path, sizeof(path), "%s%s.gx", CUSTOM_THEME_DIR, key);
+    FILE *file = fopen(path, "rb");
+    if (!file) return NULL;
+    GRRLIB_texImg *logo = NULL;
+    if (!fseek(file, 0, SEEK_END) && ftell(file) == LOGO_W * LOGO_H * 4 &&
+        !fseek(file, 0, SEEK_SET)) {
+        logo = new_texture(LOGO_W, LOGO_H);
+        if (logo && fread(logo->data, 1, LOGO_W * LOGO_H * 4, file) != LOGO_W * LOGO_H * 4) {
+            GRRLIB_FreeTexture(logo);
+            logo = NULL;
+        }
+    }
+    fclose(file);
+    if (logo) {
+        GRRLIB_FlushTex(logo);
+        checkpoint("THEME_LOGO", key);
+    } else checkpoint("THEME_LOGO_INVALID", key);
+    return logo;
+}
+
 static bool apply_theme(unsigned choice) {
-    GRRLIB_texImg *image = NULL;
+    GRRLIB_texImg *image = NULL, *logo = NULL;
     u32 palette[COLOR_COUNT];
     memcpy(palette, choice == THEME_RACK ? rack_colors : default_colors, sizeof(palette));
     if (choice == THEME_CUSTOM) {
-        const size_t head = 4 + 4 * COLOR_COUNT, pixels = BACK_W * BACK_H * 4;
-        size_t length;
-        unsigned char *data = read_asset(DATA_DIR "theme.ewt", head + pixels, &length);
-        if (!data) return false;
-        if ((length != head && length != head + pixels) || memcmp(data, "EWT1", 4)) {
-            free(data);
+        const char *key = theme_keys[system_idx];
+        char path[sizeof(CUSTOM_THEME_DIR) + 20];
+        bool custom = false;
+        if (system_idx) {
+            snprintf(path, sizeof(path), "%s%s.ewt", CUSTOM_THEME_DIR, key);
+            custom = read_theme_style(path, palette, &image, true);
+        }
+        if (!custom) custom = read_theme_style(CUSTOM_THEME_DIR "base.ewt", palette, &image, true);
+        if (!custom && !read_theme_style(DATA_DIR "theme.ewt", palette, &image, false))
             return false;
+        if (custom) {
+            checkpoint("THEME_PLATFORM", key);
+            logo = read_theme_logo(key);
         }
-        for (size_t i = 0; i < COLOR_COUNT; ++i) {
-            const unsigned char *v = data + 4 + i * 4;
-            palette[i] = ((u32)v[0] << 24) | ((u32)v[1] << 16) | ((u32)v[2] << 8) | 255u;
-        }
-        if (length == head + pixels) {
-            image = new_texture(BACK_W, BACK_H);
-            if (!image) { free(data); return false; }
-            memcpy(image->data, data + head, pixels);
-            GRRLIB_FlushTex(image);
-        }
-        free(data);
     }
     GX_DrawDone();
     if (backdrop) GRRLIB_FreeTexture(backdrop);
+    if (theme_logo) GRRLIB_FreeTexture(theme_logo);
     backdrop = image;
+    theme_logo = logo;
     current_theme = choice;
     memcpy(colors, palette, sizeof(palette));
     checkpoint("THEME", choice == THEME_RACK ? "retro rack" : choice == THEME_CUSTOM ?
                (image ? "custom backdrop" : "custom palette") : "default");
     return true;
+}
+
+static void refresh_platform_theme(void) {
+    if (current_theme == THEME_CUSTOM && !apply_theme(THEME_CUSTOM))
+        apply_theme(THEME_DEFAULT);
 }
 
 static int read_theme_choice(const char *path) {
@@ -202,27 +309,30 @@ static int read_theme_choice(const char *path) {
 
 static void load_theme(void) {
     int choice = read_theme_choice(THEME_FILE);
+    if (choice < 0) choice = read_theme_choice(THEME_TEMP);
     if (choice < 0) choice = read_theme_choice(THEME_BACKUP);
     // With no saved preference, preserve the previous theme.ewt behavior.
     if (!apply_theme(choice < 0 ? THEME_CUSTOM : (unsigned)choice))
         apply_theme(THEME_DEFAULT);
 }
 
-static bool save_theme_choice(unsigned choice) {
-    if (!sd_mounted) return false;
-    FILE *f = fopen(THEME_TEMP, "wb");
+static bool write_theme_choice(const char *path, unsigned choice) {
+    FILE *f = fopen(path, "wb");
     if (!f) return false;
     const int written = fprintf(f, "%u\n", choice);
-    if (fclose(f) || written != 2) goto fail;
-    if (read_theme_choice(THEME_FILE) >= 0) {
-        if (remove(THEME_BACKUP) && errno != ENOENT) goto fail;
-        if (rename(THEME_FILE, THEME_BACKUP)) goto fail;
-    } else if (remove(THEME_FILE) && errno != ENOENT) goto fail;
-    if (rename(THEME_TEMP, THEME_FILE)) goto fail;
-    return true;
-fail:
+    return !fclose(f) && written == 2 && read_theme_choice(path) == (int)choice;
+}
+
+static bool save_theme_choice(unsigned choice) {
+    if (!sd_mounted || !write_theme_choice(THEME_TEMP, choice)) return false;
+    const int old = read_theme_choice(THEME_FILE);
+    if (old >= 0 && old != (int)choice && !write_theme_choice(THEME_BACKUP, (unsigned)old))
+        return false;
+    /* Keep a validated journal until the primary is readable; FAT rename can lose the long name. */
+    if (!write_theme_choice(THEME_FILE, choice)) return false;
     remove(THEME_TEMP);
-    return false;
+    checkpoint("THEME_PREF", "saved");
+    return true;
 }
 
 static bool safe_cover_path(const char *path) {
@@ -291,9 +401,9 @@ static size_t scan_roms(Catalog *c) {
     char status[128];
     snprintf(status, sizeof(status), "%zu new ROMs", added);
     checkpoint("SCAN", status);
-    snprintf(status, sizeof(status), "FC=%zu SFC=%zu GBA=%zu PGM=%zu PSIKYO=%zu entries=%zu",
+    snprintf(status, sizeof(status), "FC=%zu SFC=%zu GBA=%zu PGM=%zu PSIKYO=%zu M92=%zu entries=%zu",
              scan_counts.found[SCAN_FC], scan_counts.found[SCAN_SFC], scan_counts.found[SCAN_GBA],
-             scan_counts.found[SCAN_PGM], scan_counts.found[SCAN_PSIKYO], scan_counts.entries);
+             scan_counts.found[SCAN_PGM], scan_counts.found[SCAN_PSIKYO], scan_counts.found[SCAN_M92], scan_counts.entries);
     checkpoint("SCAN_COUNTS", status);
     return added;
 }
@@ -456,11 +566,15 @@ static void title_label(int x, int y, const char *title, unsigned size, u32 colo
 /* Status colors deliberately stay consistent across themes. */
 static bool arcade_editable(const Game *g) {
     // New arcade cores opt in here; this never applies to console lists.
-    return g && (!strcmp(g->system, "PGM") || !strcmp(g->system, "PSIKYO"));
+    return g && (!strcmp(g->system, "PGM") || !strcmp(g->system, "PSIKYO")
+#ifdef EW_UNIFIED_ARCADE
+      || ew_arcade_system(g->system)
+#endif
+      );
 }
 
 static RomStatus display_status(const Game *g) {
-    if (!arcade_editable(g)) return ROM_NO_STATUS;
+    if (!arcade_editable(g)) return g && !strcmp(g->system, M92_SYSTEM) ? ROM_UNVERIFIED : ROM_NO_STATUS;
     const RomStatus mark = arcade_marks_get(&arcade_marks, g->path);
     return mark ? mark : (g->status ? g->status : ROM_UNVERIFIED);
 }
@@ -722,6 +836,7 @@ static bool restore_selection_from(const char *path, const char *note) {
     for (size_t i = 0; i < count; ++i) {
         if (!strcmp(catalogue.games[results[i]].path, rom)) {
             system_idx = tab_index;
+            refresh_platform_theme();
             strcpy(query, search);
             matches = count;
             selection = i;
@@ -783,17 +898,24 @@ typedef struct {
 
 static const Emulator *emulator_for(const Game *g) {
     static const Emulator emulators[] = {
-        {"FC", "sd:/apps/fceugx/boot.dol", ".nes", NULL,
+        {"FC", FC_BOOT_DOL, ".nes", NULL,
          "目前仅支持 .nes 文件", "未找到 FCE Ultra GX", "FC preflight", "starting FC emulator"},
-        {"SFC", "sd:/apps/snes9xgx/boot.dol", ".sfc", ".smc",
+        {"SFC", SFC_BOOT_DOL, ".sfc", ".smc",
          "目前仅支持 .sfc / .smc", "未找到 Snes9x GX", "SFC preflight", "starting SFC emulator"},
-        {"GBA", "sd:/apps/vbagx/boot.dol", ".gba", NULL,
+        {"GBA", GBA_BOOT_DOL, ".gba", NULL,
          "目前仅支持 .gba 文件", "未找到 Visual Boy Advance GX", "GBA preflight", "starting GBA emulator"},
         {"PGM", PGM_BOOT_DOL, ".zip", NULL,
          "街机只支持 .zip", "未找到 PGM 核心", "PGM preflight", "starting PGM core"},
-        {"PSIKYO", "sd:/apps/ew_fbneo_psikyo/boot.dol", ".zip", NULL,
+        {"PSIKYO", PSIKYO_BOOT_DOL, ".zip", NULL,
          "街机只支持 .zip", "未找到彩京核心", "PSIKYO preflight", "starting PSIKYO core"},
+        {M92_SYSTEM, M92_BOOT_DOL, ".zip", NULL,
+         "目前只支持 .zip", "未找到 M92 核心", "M92 preflight", "starting M92 core"},
     };
+#ifdef EW_UNIFIED_ARCADE
+    static const Emulator generic_arcade = {NULL, NULL, ".zip", NULL, "街机游戏需要 ZIP 文件",
+          "没有找到对应核心", "arcade preflight", "starting arcade core"};
+    if (g && !sample_mode && ew_arcade_system(g->system)) return &generic_arcade;
+#endif
     if (g && !sample_mode) for (size_t i = 0; i < sizeof(emulators) / sizeof(*emulators); ++i)
         if (!strcmp(g->system, emulators[i].system)) return &emulators[i];
     return NULL;
@@ -863,8 +985,17 @@ static void launch_game(const Game *g) {
     const Emulator *emu = emulator_for(g);
     if (!emu) return;
     checkpoint("LAUNCH", emu->preflight);
+    const bool m92 = !strcmp(g->system, M92_SYSTEM);
+#ifdef EW_UNIFIED_ARCADE
+    const bool routed = ew_arcade_system(g->system);
+    const ArcadeRoute *route = routed ? ew_arcade_route(g->path) : NULL;
+#else
+    const bool routed = false;
+    const ArcadeRoute *route = NULL;
+#endif
     const char *arcade = !strcmp(g->system,"PGM") ? "pgm/" :
-        (!strcmp(g->system,"PSIKYO") ? "psikyo/" : NULL);
+        (!strcmp(g->system,"PSIKYO") ? "psikyo/" : m92 ? "mame2003/" : NULL);
+    const bool is_arcade = arcade || routed;
     if (!safe_cover_path(g->path)) {
         launch_error = "游戏路径无效";
         checkpoint("LAUNCH_FAIL", "unsafe ROM path");
@@ -881,7 +1012,7 @@ static void launch_game(const Game *g) {
     if (!arcade_ok && !strcmp(g->system, "PGM"))
         arcade_ok = arcade_path(g->path, "pgm_batch_test/");
 #endif
-    if (!arcade_ok) {
+    if (routed ? (!route || strcmp(route->system,g->system)) : (!arcade_ok || (m92 && !m92_launchable(g->path)))) {
         launch_error = "保留原集合的小写 ZIP 文件名";
         checkpoint("LAUNCH_FAIL", "invalid arcade set path");
         return;
@@ -890,7 +1021,7 @@ static void launch_game(const Game *g) {
     snprintf(folder,sizeof(folder),ROM_ROOT "%s",g->path);
     FILE *rom = fopen(folder,"rb");
     unsigned char header[4];
-    const size_t read = rom ? fread(header, 1, arcade ? sizeof(header) : 1, rom) : 0;
+    const size_t read = rom ? fread(header, 1, is_arcade ? sizeof(header) : 1, rom) : 0;
     const bool found = read != 0;
     if (rom) fclose(rom);
     if (!found) {
@@ -899,7 +1030,7 @@ static void launch_game(const Game *g) {
         return;
     }
 
-    if (arcade && (read != sizeof(header) || memcmp(header,"PK\003\004",sizeof(header)))) {
+    if (is_arcade && (read != sizeof(header) || memcmp(header,"PK\003\004",sizeof(header)))) {
         launch_error = "文件不是可读的 ZIP";
         checkpoint("LAUNCH_FAIL", "invalid arcade ZIP header");
         return;
@@ -908,7 +1039,7 @@ static void launch_game(const Game *g) {
     // The upstream autoboot argument pair is the ROM's actual directory and basename.
     char *base = strrchr(folder,'/');
     *base++ = 0;
-    if (!arcade && !unambiguous_rom(folder, base)) {
+    if (!is_arcade && !unambiguous_rom(folder, base)) {
         launch_error = "游戏文件名重复或相似";
         checkpoint("LAUNCH_FAIL", "directory could not confirm unique ROM name");
         return;
@@ -916,12 +1047,35 @@ static void launch_game(const Game *g) {
     LaunchOverride selected_launcher;
     const enum LaunchScope scope = launch_for_game(launcher_config, g->system, g->path, &selected_launcher);
     const bool overridden = scope != LAUNCH_DEFAULT;
-    const char *boot = overridden ? selected_launcher.dol : emu->dol;
+    const char *boot = overridden ? selected_launcher.dol : route ? route->dol : emu->dol;
+    if (!boot) return;
     const enum LaunchMode mode = overridden ? selected_launcher.mode : LAUNCH_SPLIT;
     char full_path[544];
     snprintf(full_path, sizeof(full_path), ROM_ROOT "%s", g->path);
-    const char *const args[] = {boot, mode == LAUNCH_SPLIT ? folder : full_path, base};
-    const unsigned argc = mode == LAUNCH_MENU ? 1u : mode == LAUNCH_PATH ? 2u : 3u;
+    const char *args[] = {boot, mode == LAUNCH_SPLIT ? folder : full_path, base, NULL};
+    unsigned argc = mode == LAUNCH_MENU ? 1u : mode == LAUNCH_PATH ? 2u : 3u;
+#ifdef EW_RETURN_HANDOFF
+    const bool explicit_return = argc == 3 && (route ?
+        ((!strcmp(boot,route->dol) && strcmp(boot,EW_CPS3_FBA_DOL)) ||
+         (!strcmp(route->dol,EW_CPS3_FBA_DOL) && !strcmp(boot,EW_CPS3_FBNEO_DOL))) :
+        ((!strcmp(g->system, M92_SYSTEM) && !strcmp(boot, M92_BOOT_DOL))
+#ifdef EW_TOKEN_PGM_PSIKYO
+          || (!strcmp(g->system,"PGM") && !strcmp(boot,PGM_BOOT_DOL))
+          || (!strcmp(g->system,"PSIKYO") && !strcmp(boot,PSIKYO_BOOT_DOL))
+#endif
+        ));
+    char m92_return[sizeof(EW_M92_RETURN_PREFIX) + 16];
+    const bool selection_saved = explicit_return && save_selection(g);
+    if (selection_saved) {
+        const uint64_t target = configured_return(g, overridden);
+        if (target) {
+            memcpy(m92_return, EW_M92_RETURN_PREFIX, sizeof(EW_M92_RETURN_PREFIX)-1);
+            channel_hex(target, m92_return + sizeof(EW_M92_RETURN_PREFIX)-1);
+            args[argc++] = m92_return;
+            checkpoint("RETURN", "arcade exit argument armed");
+        }
+    }
+#endif
     if (overridden) checkpoint("LAUNCHER", scope == LAUNCH_GAME ? "custom emulator selected for game" : "custom emulator selected for platform");
     const ChainResult result = chain_prepare(args,argc);
     switch (result) {
@@ -940,9 +1094,9 @@ static void launch_game(const Game *g) {
             return;
     }
 #ifdef EW_RETURN_HANDOFF
-    const bool saved = save_selection(g);
+    const bool saved = explicit_return ? selection_saved : save_selection(g);
     if (!saved) checkpoint("RETURN", "selection not saved; keeping existing exit");
-    const uint64_t return_target = saved ? configured_return(g, overridden) : 0;
+    const uint64_t return_target = saved && !explicit_return ? configured_return(g, overridden) : 0;
 #else
     (void)save_selection(g);
 #endif
@@ -1103,15 +1257,20 @@ static void draw_scan_settings(void) {
         label(68, y + 10, rows[i], 22, scan_choice == i ? colors[EDGE] : colors[LIGHT], 503);
     }
     if (scan_counts_visible) {
-        const char *const names[] = {"FC", "SFC", "GBA", "PGM", "彩京"};
+        const char *const names[] = {"FC", "SFC", "GBA", "PGM", "彩京", "MAME"
+#ifdef EW_UNIFIED_ARCADE
+            , "CPS", "Neo Geo"
+#endif
+        };
         label(53, 301, "已识别 ROM", 16, colors[MUTED], 130);
         char total[88];
         for (int i = 0; i < SCAN_SYSTEMS; ++i) {
-            const int x = 53 + i * 109;
+            const int w = 535 / SCAN_SYSTEMS;
+            const int x = 53 + i * w;
             const bool active = scan_running && scan_counts.current == i;
-            box(x, 326, 101, 45, colors[active ? FOCUS : PANEL]);
+            box(x, 326, w - 4, 45, colors[active ? FOCUS : PANEL]);
             snprintf(total, sizeof(total), "%s  %zu", names[i], scan_counts.found[i]);
-            label(x + 7, 337, total, 17, colors[active ? EDGE : LIGHT], 89);
+            label(x + 4, 337, total, 14, colors[active ? EDGE : LIGHT], (unsigned)(w - 8));
         }
         snprintf(total, sizeof(total), "已检查 %zu 项%s", scan_counts.entries,
                  scan_running ? "，正在扫描..." : "");
@@ -1368,25 +1527,54 @@ static void draw(void) {
     }
     box(38, 79, 564, 1, colors[FOCUS]);
 
-    static const char *const tabs[] = {"全部", "FC", "SFC", "GBA", "PGM", "彩京"};
-    for (size_t i = 0; i < sizeof(tabs) / sizeof(*tabs); ++i) {
-        if (current_theme == THEME_RACK) {
-            int x = 38 + (int)i * 67;
-            u32 tile = colors[i == system_idx ? FOCUS : PANEL];
-            box(x, 89, 64, 34, tile);
-            if (i == system_idx) box(x, 121, 64, 2, colors[EDGE]);
-            platform_icon(i, x + 2, 93, 1, colors[i == system_idx ? EDGE : LIGHT], tile);
-            label(x + 27, 96, tabs[i], 15, colors[i == system_idx ? EDGE : LIGHT], 36);
+    static const char *const tabs[] = {"全部", "FC", "SFC", "GBA", "PGM", "彩京", "MAME街机"
+#ifdef EW_UNIFIED_ARCADE
+        , "CPS街机", "Neo Geo"
+#endif
+    };
+#ifdef EW_UNIFIED_ARCADE
+    if (!typing && !details && current_theme != THEME_DEFAULT && !fallback_warning) {
+        box(260, 36, 136, 35, colors[PANEL]);
+        box(260, 36, 3, 35, colors[EDGE]);
+        if (theme_logo) {
+            int w = widescreen ? 68 : 90;
+            draw_art(theme_logo, 264 + (92 - w) / 2, 36, w, 35);
+            label(354, 47, tabs[system_idx], 12, colors[LIGHT], 41);
         } else {
-            int x = 38 + (int)i * 62;
-            if (i == system_idx) box(x, 92, 55, 27, colors[FOCUS]);
+            platform_icon(system_idx, 269, 41, 1, colors[EDGE], colors[PANEL]);
+            label(302, 43, tabs[system_idx], 17, colors[LIGHT], 91);
+        }
+    }
+#endif
+    for (size_t i = 0; i < sizeof(tabs) / sizeof(*tabs); ++i) {
+#ifdef EW_UNIFIED_ARCADE
+        const int x = 38 + (int)i * 62;
+        box(x,89,60,33,colors[i == system_idx ? FOCUS : PANEL]);
+        if (i == system_idx) box(x,120,60,2,colors[EDGE]);
+        label(x + 3,96,tabs[i],13,colors[i == system_idx ? EDGE : LIGHT],55);
+#else
+        if (current_theme == THEME_RACK) {
+            int x = 38 + (int)i * 58;
+            u32 tile = colors[i == system_idx ? FOCUS : PANEL];
+            box(x, 89, 56, 34, tile);
+            if (i == system_idx) box(x, 121, 56, 2, colors[EDGE]);
+            platform_icon(i, x + 2, 93, 1, colors[i == system_idx ? EDGE : LIGHT], tile);
+            label(x + 24, 96, tabs[i], 15, colors[i == system_idx ? EDGE : LIGHT], 31);
+        } else {
+            int x = 38 + (int)i * 53;
+            if (i == system_idx) box(x, 92, 49, 27, colors[FOCUS]);
             label(x + 7, 95, tabs[i], 18, colors[i == system_idx ? EDGE : MUTED], 48);
         }
+#endif
     }
     if (*query || typing) snprintf(buf, sizeof(buf), "搜索  %s", *query ? query : "拼音 / 首字母");
     else if (matches) snprintf(buf, sizeof(buf), "%u / %u", (unsigned)(selection + 1), (unsigned)matches);
     else snprintf(buf, sizeof(buf), "0 / 0");
+#ifdef EW_UNIFIED_ARCADE
+    label(404, 64, buf, 13, colors[MUTED], 198);
+#else
     label(current_theme == THEME_RACK ? 448 : 421, 94, buf, 17, colors[MUTED], current_theme == THEME_RACK ? 154 : 174);
+#endif
 
     const int top = 131, left = 38, split = 387, right = 602;
     const int bottom = typing ? 263 : 412;
@@ -1413,6 +1601,15 @@ static void draw(void) {
             label(53, 331, "游戏文件", 17, colors[EDGE], 307);
             label(53, 356, g->path, 16, colors[MUTED], 307);
         }
+#ifdef EW_UNIFIED_ARCADE
+        const ArcadeRoute *active_core=ew_arcade_route(g->path);
+        if (active_core && !launch_error) {
+            LaunchOverride selection;
+            const bool overridden=launch_for_game(launcher_config,g->system,g->path,&selection)!=LAUNCH_DEFAULT;
+            snprintf(buf,sizeof(buf),"使用核心：%s",overridden?"自定义核心":active_core->label);
+            label(53, 395, buf, 15, colors[MUTED], 307);
+        }
+#endif
         if (launch_error) label(53, 395, launch_error, 15, colors[EDGE], 307);
     } else {
         const size_t rows = typing ? 3 : ROWS;
@@ -1678,6 +1875,7 @@ int main(int argc, char **argv) {
             size_t tab = nav_platform(system_idx, sizeof(systems) / sizeof(*systems), b);
             if (tab != system_idx) {
                 system_idx = tab;
+                refresh_platform_theme();
                 refresh();
                 checkpoint("PLATFORM", systems[system_idx] ? systems[system_idx] : "ALL");
             }
@@ -1695,6 +1893,7 @@ end:
     free(info_data);
     if (cover) GRRLIB_FreeTexture(cover);
     if (backdrop) GRRLIB_FreeTexture(backdrop);
+    if (theme_logo) GRRLIB_FreeTexture(theme_logo);
     free(results);
     catalog_free(&catalogue);
     arcade_marks_free(&arcade_marks);

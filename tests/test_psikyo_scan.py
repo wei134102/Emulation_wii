@@ -86,7 +86,7 @@ class PsikyoScanTest(unittest.TestCase):
             binary=tmp/("status.exe" if os.name=="nt" else "status")
             subprocess.run([cc,"-std=c11","-Wall","-Wextra","-Werror","-DEW_PSIKYO_TEST_INDEX",
                         "-I",str(ROOT/"source"),"-I",str(tmp),
-                        *(str(ROOT/"source"/f) for f in ("catalog.c","rom_scan.c","title_initials.c")),
+                        *(str(ROOT/"source"/f) for f in ("catalog.c","rom_scan.c","arcade_route.c","title_initials.c")),
                         str(tmp/"test.c"),"-o",str(binary)],check=True)
             subprocess.run([str(binary),str(tmp)],check=True)
 

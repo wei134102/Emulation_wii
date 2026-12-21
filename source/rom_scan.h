@@ -4,8 +4,12 @@
 #include "catalog.h"
 
 // Append readable FC/SFC/GBA files not already described in the catalogue.
-// Scan below the ROM root by extension, with bounded depth and count. Recognized PGM and Psikyo ZIPs carry their validation status.
-enum { SCAN_FC, SCAN_SFC, SCAN_GBA, SCAN_PGM, SCAN_PSIKYO, SCAN_SYSTEMS };
+// Scan below the ROM root by extension, with bounded depth and count. Recognized arcade ZIPs carry their validation status.
+enum { SCAN_FC, SCAN_SFC, SCAN_GBA, SCAN_PGM, SCAN_PSIKYO, SCAN_M92,
+#ifdef EW_UNIFIED_ARCADE
+       SCAN_CPS, SCAN_NEOGEO,
+#endif
+       SCAN_SYSTEMS };
 typedef struct {
     size_t found[SCAN_SYSTEMS], entries;
     int current;

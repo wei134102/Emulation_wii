@@ -1,4 +1,6 @@
 #include "rom_scan.h"
+#include "m92_game.h"
+#include "arcade_route.h"
 #include "title_initials.h"
 
 #include <dirent.h>
@@ -117,10 +119,25 @@ static bool zip_beside(const char *absolute, const VerifiedZip *z) {
         S_ISREG(st.st_mode) && same_zip(z, path, st.st_size);
 }
 
+#define M92_ZIP(path, title, alias, keys) {path, title, 0, 0, 0, ROM_UNVERIFIED, ""},
+static const VerifiedZip m92_zips[] = {M92_GAMES(M92_ZIP)};
+#undef M92_ZIP
+
+typedef struct { char *alias, *keys; } M92Search;
+#define M92_SEARCH(path, title, alias, keys) {alias, keys},
+static const M92Search m92_search[] = {M92_GAMES(M92_SEARCH)};
+#undef M92_SEARCH
+
 static const VerifiedZip *match_arcade(const char *relative, const char *absolute, long size,
                                         const char **system, RomStatus *status) {
     const char *base = strrchr(relative, '/');
     if (!base) return NULL;
+    const VerifiedZip *m92 = lookup_zip(m92_zips, ARRAY_COUNT(m92_zips), relative);
+    if (m92) {
+        *system = M92_SYSTEM;
+        *status = ROM_UNVERIFIED;
+        return m92;
+    }
     bool pgm = !strncmp(relative, "pgm/", 4) || !strncmp(relative, "pgm_batch_test/", 15);
     if (!pgm && strncmp(relative, "psikyo/", 7)) return NULL;
     const VerifiedZip *entry = pgm ? lookup_zip(pgm_verified, ARRAY_COUNT(pgm_verified), base + 1) :
@@ -160,7 +177,11 @@ typedef struct {
 
 static void recognized(Scan *s, const char *system) {
     if (!s->report) return;
-    const char *const names[] = {"FC", "SFC", "GBA", "PGM", "PSIKYO"};
+    const char *const names[] = {"FC", "SFC", "GBA", "PGM", "PSIKYO", M92_SYSTEM
+#ifdef EW_UNIFIED_ARCADE
+        , "CPS", "NEOGEO"
+#endif
+    };
     for (int i = 0; i < SCAN_SYSTEMS; ++i) {
         if (strcmp(system, names[i])) continue;
         ++s->progress.found[i];
@@ -183,6 +204,31 @@ static bool duplicate_pgm(const Scan *scan, const char *relative, const char *ab
     const char *key = other;
     return batch || (scan->key_count && bsearch(&key, scan->keys, scan->key_count, sizeof(*scan->keys), compare_keys));
 }
+
+#ifdef EW_UNIFIED_ARCADE
+/* A dedicated M92 copy wins only if both on-disk ZIPs are byte-identical. */
+static bool duplicate_m92(const Scan *s,const char *rel,const char *absolute,long size) {
+    if (strncmp(rel,"mame2003plus/Core",17) && strncmp(rel,"mame2003/Core",13)) return false;
+    const char *name=strrchr(rel,'/');
+    if (!name || !*++name) return false;
+    char candidate[128],path[768];
+    if (snprintf(candidate,sizeof(candidate),"mame2003/%s",name)>=(int)sizeof(candidate)
+        || !ew_arcade_route(candidate) || !make_absolute(path,s->root,candidate)) return false;
+    struct stat st;
+    if (stat(path,&st) || !S_ISREG(st.st_mode) || st.st_size!=size) return false;
+    FILE *a=fopen(path,"rb"), *b=fopen(absolute,"rb");
+    bool same=a && b;
+    unsigned char x[4096],y[4096];
+    for (long left=size; same && left;) {
+        size_t n=left>(long)sizeof(x)?sizeof(x):(size_t)left;
+        same=fread(x,1,n,a)==n && fread(y,1,n,b)==n && !memcmp(x,y,n);
+        left-=(long)n;
+    }
+    if (a) fclose(a);
+    if (b) fclose(b);
+    return same;
+}
+#endif
 
 static bool collect(Scan *s, const char *folder, unsigned depth) {
     if (depth > MAX_SCAN_DEPTH || s->dirs >= MAX_SCAN_DIRS) return true;
@@ -219,8 +265,15 @@ static bool collect(Scan *s, const char *folder, unsigned depth) {
         RomStatus status = ROM_NO_STATUS;
         if (!system && ext && !compare_names(ext, ".zip")) {
             entry = match_arcade(relative, absolute, info.st_size, &system, &status);
+#ifdef EW_UNIFIED_ARCADE
+            const ArcadeRoute *route = system ? NULL : ew_arcade_route(relative);
+            if (route) { system=route->system; status=ROM_UNVERIFIED; }
+#endif
         }
         if (!system) continue;
+#ifdef EW_UNIFIED_ARCADE
+        if (!strcmp(system,M92_SYSTEM) && duplicate_m92(s,relative,absolute,info.st_size)) continue;
+#endif
         if (entry && !strcmp(system, "PGM") && duplicate_pgm(s, relative, absolute, info.st_size, entry)) continue;
         const char *key = relative;
         if (s->key_count && bsearch(&key, s->keys, s->key_count, sizeof(*s->keys), compare_keys)) {
@@ -229,7 +282,10 @@ static bool collect(Scan *s, const char *folder, unsigned depth) {
         }
         FILE *f = fopen(absolute, "rb");
         if (!f) continue;
-        const bool readable = fgetc(f) != EOF;
+        unsigned char signature[4];
+        const bool readable = ew_arcade_system(system) ?
+            fread(signature, 1, sizeof(signature), f) == sizeof(signature) &&
+            !memcmp(signature, "PK\003\004", sizeof(signature)) : fgetc(f) != EOF;
         fclose(f);
         if (!readable) continue;
         recognized(s, system);
@@ -259,7 +315,8 @@ size_t rom_scan_merge_progress(Catalog *catalog, const char *rom_root, RomScanRe
     if (catalog->count && !keys) return 0;
     for (size_t i = 0; i < catalog->count; ++i) {
         keys[i] = catalog->games[i].path;
-        if (!strcmp(catalog->games[i].system, "PSIKYO") || !strcmp(catalog->games[i].system, "PGM")) {
+        if (!strcmp(catalog->games[i].system, "PSIKYO") || !strcmp(catalog->games[i].system, "PGM") ||
+            !strcmp(catalog->games[i].system, M92_SYSTEM)) {
             char path[768];
             struct stat info;
             catalog->games[i].status = ROM_UNVERIFIED;
@@ -324,8 +381,11 @@ size_t rom_scan_merge_progress(Catalog *catalog, const char *rom_root, RomScanRe
             short_name[n] = 0;
             storage += n + 1;
         }
+        const VerifiedZip *m92 = !strcmp(found[i].system, M92_SYSTEM) ?
+            lookup_zip(m92_zips, ARRAY_COUNT(m92_zips), rel) : NULL;
         catalog->games[catalog->count++] = (Game){(char *)found[i].system, title, empty,
-                                                empty, key, short_name, short_name, path, found[i].status};
+                                                empty, key, m92 ? m92_search[m92 - m92_zips].alias : short_name,
+                                                m92 ? m92_search[m92 - m92_zips].keys : short_name, path, found[i].status};
         ++added;
     }
 done:
