@@ -13,6 +13,8 @@ enum { SCAN_FC, SCAN_SFC, SCAN_GBA, SCAN_PGM, SCAN_PSIKYO, SCAN_M92,
 typedef struct {
     size_t found[SCAN_SYSTEMS], entries;
     int current;
+    bool failed;
+    bool truncated;
 } RomScanProgress;
 typedef void (*RomScanReport)(const RomScanProgress *progress);
 size_t rom_scan_merge_progress(Catalog *catalog, const char *rom_root, RomScanReport report);

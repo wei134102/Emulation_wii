@@ -9,9 +9,11 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from adapt_theme import adapt, export, save_preview
+from build_gallery_theme import build_gallery
 from export_theme_bundle import build as theme_bundle
 from import_gamelists import compile_catalog, game_details
 from texture import COVER, BACKDROP, gx_rgba8
+from theme_icons import SYSTEM_KEYS, render_logo
 
 
 class MediaTest(unittest.TestCase):
@@ -129,3 +131,34 @@ class MediaTest(unittest.TestCase):
         self.assertFalse((self.root / "covers/gba/b.gb.gx").exists())
         self.assertIn(b"1/2 covers", run.stdout)
         self.assertIn("gba/b.gb", (self.root / "out.tsv").read_text(encoding="utf-8"))
+
+    def test_redesigned_icons_are_distinct_and_nonempty(self):
+        seen = set()
+        for key in SYSTEM_KEYS:
+            img = render_logo(key)
+            self.assertEqual(img.size, (128, 48))
+            self.assertEqual(img.mode, "RGBA")
+            alpha_nonzero = sum(1 for a in img.getchannel("A").getdata() if a > 0)
+            self.assertGreater(alpha_nonzero, 500, key)
+            data = img.tobytes()
+            self.assertNotIn(data, seen, key)
+            seen.add(data)
+
+    def test_gallery_theme_bundle_deterministic_and_complete(self):
+        out1 = self.root / "g1"
+        out2 = self.root / "g2"
+        build_gallery(out1)
+        build_gallery(out2)
+        d1 = out1 / "apps/emulation_wii/themes/gallery"
+        d2 = out2 / "apps/emulation_wii/themes/gallery"
+        ewts = set()
+        for key in SYSTEM_KEYS:
+            ewt1 = (d1 / f"{key}.ewt").read_bytes()
+            gx1 = (d1 / f"{key}.gx").read_bytes()
+            self.assertEqual(ewt1[:4], b"EWT1")
+            self.assertEqual(len(ewt1), 28 + BACKDROP[0] * BACKDROP[1] * 4)
+            self.assertEqual(len(gx1), 128 * 48 * 4)
+            self.assertEqual(ewt1, (d2 / f"{key}.ewt").read_bytes())
+            self.assertEqual(gx1, (d2 / f"{key}.gx").read_bytes())
+            ewts.add(ewt1)
+        self.assertEqual(len(ewts), len(SYSTEM_KEYS))

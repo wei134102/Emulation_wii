@@ -104,14 +104,15 @@ static GRRLIB_texImg *cover, *backdrop, *theme_logo;
 #define LOGO_W 128
 #define LOGO_H 48
 #define CUSTOM_THEME_DIR DATA_DIR "themes/custom/"
-enum { THEME_DEFAULT, THEME_RACK, THEME_CUSTOM };
+#define GALLERY_THEME_DIR DATA_DIR "themes/gallery/"
+enum { THEME_DEFAULT, THEME_RACK, THEME_CUSTOM, THEME_GALLERY, THEME_COUNT };
 static unsigned current_theme;
-static const char *const theme_names[] = {"默认主题", "复古机架", "自定义主题"};
+static const char *const theme_names[THEME_COUNT] = {"默认主题", "复古机架", "自定义主题", "经典典藏"};
 #define THEME_FILE DATA_DIR "theme-choice.txt"
 #define THEME_TEMP DATA_DIR "theme-choice.tmp"
 #define THEME_BACKUP DATA_DIR "theme-choice.bak"
-static char loaded_theme_path[sizeof(CUSTOM_THEME_DIR) + 24];
-static char loaded_logo_key[24];
+static char loaded_theme_path[sizeof(GALLERY_THEME_DIR) + 24];
+static char loaded_logo_key[36];
 enum { COVER_CACHE_SIZE = 8, COVER_DEBOUNCE_MS = 130 };
 typedef struct {
     size_t index;
@@ -146,6 +147,19 @@ static const char *const theme_keys[] = {"base", "nes", "snes", "gba", "pgm", "p
     , "cps", "neogeo"
 #endif
 };
+static const u32 gallery_palettes[sizeof(theme_keys) / sizeof(*theme_keys)][COLOR_COUNT] = {
+    {0x101724ff, 0x1b2638ff, 0x224658ff, 0x6cead0ff, 0xf4f8ffff, 0xb5c6d8ff}, /* base */
+    {0x1b1016ff, 0x2b1922ff, 0x592232ff, 0xff8b94ff, 0xfff5f6ff, 0xd9b9bfff}, /* nes */
+    {0x141224ff, 0x211e39ff, 0x3b316bff, 0xb3a7ffff, 0xf6f5ffff, 0xc3bee0ff}, /* snes */
+    {0x0e1726ff, 0x182740ff, 0x1e4b78ff, 0x6edbffff, 0xf2faffff, 0xb2cbe0ff}, /* gba */
+    {0x1e120eff, 0x301e17ff, 0x61331fff, 0xffc26bff, 0xfff7ecff, 0xd8c0adff}, /* pgm */
+    {0x0d1b19ff, 0x172e2bff, 0x1b5246ff, 0x73f0b5ff, 0xf2fff9ff, 0xb2d6c8ff}, /* psikyo */
+    {0x0e1526ff, 0x182442ff, 0x22427aff, 0xffd466ff, 0xf6f9ffff, 0xb9c9e3ff}, /* mame */
+#ifdef EW_UNIFIED_ARCADE
+    {0x0f1528ff, 0x192344ff, 0x273e80ff, 0x7bb6ffff, 0xf4f8ffff, 0xbacae6ff}, /* cps */
+    {0x15141aff, 0x22202aff, 0x4a3b22ff, 0xf2cc72ff, 0xfffbf0ff, 0xcfc6b2ff}, /* neogeo */
+#endif
+};
 _Static_assert(sizeof(theme_keys) / sizeof(*theme_keys) == sizeof(systems) / sizeof(*systems),
                "theme keys must follow the stable platform order");
 static char query[26];
@@ -164,9 +178,14 @@ static unsigned char *custom_font;
 static Diag debug_log;
 static bool sd_mounted, via_entry;
 static bool scan_menu, scan_auto = true;
-enum { SETTINGS_CLOSED, SETTINGS_INDEX, SETTINGS_THEME, SETTINGS_ABOUT };
+enum { SETTINGS_CLOSED, SETTINGS_INDEX, SETTINGS_THEME, SETTINGS_ABOUT, SETTINGS_INPUT, SETTINGS_MEDIA };
 static unsigned settings_view, settings_page, settings_row, theme_row;
 static const char *theme_note;
+static u32 input_test_held;
+static char input_test_devs[96];
+static unsigned media_ok, media_missing, media_bad;
+static bool media_scanned;
+static const char *media_scope_name = "全部";
 static unsigned scan_choice;
 static char scan_message[132];
 static RomScanProgress scan_counts = {.current = -1};
@@ -252,9 +271,9 @@ static bool read_theme_style(const char *path, u32 *palette, GRRLIB_texImg **ima
     return true;
 }
 
-static GRRLIB_texImg *read_theme_logo(const char *key) {
-    char path[sizeof(CUSTOM_THEME_DIR) + 20];
-    snprintf(path, sizeof(path), "%s%s.gx", CUSTOM_THEME_DIR, key);
+static GRRLIB_texImg *read_theme_logo_from(const char *dir, const char *key) {
+    char path[sizeof(GALLERY_THEME_DIR) + 24];
+    snprintf(path, sizeof(path), "%s%s.gx", dir, key);
     FILE *file = fopen(path, "rb");
     if (!file) return NULL;
     GRRLIB_texImg *logo = NULL;
@@ -274,8 +293,8 @@ static GRRLIB_texImg *read_theme_logo(const char *key) {
     return logo;
 }
 
-static bool try_reuse_theme_file(const char *path) {
-    return current_theme == THEME_CUSTOM && loaded_theme_path[0] &&
+static bool try_reuse_theme_file(unsigned target_theme, const char *path) {
+    return current_theme == target_theme && loaded_theme_path[0] &&
            strcmp(loaded_theme_path, path) == 0;
 }
 
@@ -283,36 +302,39 @@ static bool apply_theme(unsigned choice) {
     GRRLIB_texImg *image = NULL, *logo = NULL;
     u32 palette[COLOR_COUNT];
     bool reuse_backdrop = false, reuse_logo = false;
-    char resolved_path[sizeof(CUSTOM_THEME_DIR) + 24] = "";
-    const char *logo_key = "";
-    memcpy(palette, choice == THEME_RACK ? rack_colors : default_colors, sizeof(palette));
-    if (choice == THEME_CUSTOM) {
+    char resolved_path[sizeof(GALLERY_THEME_DIR) + 24] = "";
+    char logo_id[sizeof(loaded_logo_key)] = "";
+    memcpy(palette, choice == THEME_RACK ? rack_colors :
+           choice == THEME_GALLERY ? gallery_palettes[system_idx] : default_colors, sizeof(palette));
+    if (choice == THEME_CUSTOM || choice == THEME_GALLERY) {
+        const bool is_gallery = choice == THEME_GALLERY;
+        const char *dir = is_gallery ? GALLERY_THEME_DIR : CUSTOM_THEME_DIR;
         const char *key = theme_keys[system_idx];
-        char path[sizeof(CUSTOM_THEME_DIR) + 20];
-        bool custom = false;
-        if (system_idx) {
-            snprintf(path, sizeof(path), "%s%s.ewt", CUSTOM_THEME_DIR, key);
-            if (try_reuse_theme_file(path)) {
-                custom = reuse_backdrop = true;
+        char path[sizeof(GALLERY_THEME_DIR) + 24];
+        bool pack_ok = false;
+        if (system_idx || is_gallery) {
+            snprintf(path, sizeof(path), "%s%s.ewt", dir, key);
+            if (try_reuse_theme_file(choice, path)) {
+                pack_ok = reuse_backdrop = true;
                 snprintf(resolved_path, sizeof(resolved_path), "%s", path);
             } else if (read_theme_style(path, palette, &image, true)) {
-                custom = true;
+                pack_ok = true;
                 snprintf(resolved_path, sizeof(resolved_path), "%s", path);
             }
         }
-        if (!custom) {
-            const char *base_path = CUSTOM_THEME_DIR "base.ewt";
-            if (try_reuse_theme_file(base_path)) {
-                custom = reuse_backdrop = true;
-                snprintf(resolved_path, sizeof(resolved_path), "%s", base_path);
-            } else if (read_theme_style(base_path, palette, &image, true)) {
-                custom = true;
-                snprintf(resolved_path, sizeof(resolved_path), "%s", base_path);
+        if (!pack_ok) {
+            snprintf(path, sizeof(path), "%sbase.ewt", dir);
+            if (try_reuse_theme_file(choice, path)) {
+                pack_ok = reuse_backdrop = true;
+                snprintf(resolved_path, sizeof(resolved_path), "%s", path);
+            } else if (read_theme_style(path, palette, &image, true)) {
+                pack_ok = true;
+                snprintf(resolved_path, sizeof(resolved_path), "%s", path);
             }
         }
-        if (!custom) {
+        if (!pack_ok && !is_gallery) {
             const char *legacy_path = DATA_DIR "theme.ewt";
-            if (try_reuse_theme_file(legacy_path)) {
+            if (try_reuse_theme_file(choice, legacy_path)) {
                 reuse_backdrop = true;
                 snprintf(resolved_path, sizeof(resolved_path), "%s", legacy_path);
             } else if (read_theme_style(legacy_path, palette, &image, false)) {
@@ -321,13 +343,13 @@ static bool apply_theme(unsigned choice) {
                 return false;
             }
         }
-        if (custom) {
+        if (pack_ok || is_gallery) {
             checkpoint("THEME_PLATFORM", key);
-            logo_key = key;
-            if (current_theme == THEME_CUSTOM && strcmp(loaded_logo_key, key) == 0) {
+            snprintf(logo_id, sizeof(logo_id), "%c:%s", is_gallery ? 'G' : 'C', key);
+            if (current_theme == choice && strcmp(loaded_logo_key, logo_id) == 0) {
                 reuse_logo = true;
             } else {
-                logo = read_theme_logo(key);
+                logo = read_theme_logo_from(dir, key);
             }
         }
     }
@@ -341,16 +363,17 @@ static bool apply_theme(unsigned choice) {
     if (!reuse_logo) {
         if (theme_logo) GRRLIB_FreeTexture(theme_logo);
         theme_logo = logo;
-        snprintf(loaded_logo_key, sizeof(loaded_logo_key), "%s", logo_key);
+        snprintf(loaded_logo_key, sizeof(loaded_logo_key), "%s", logo_id);
     }
     current_theme = choice;
-    checkpoint("THEME", choice == THEME_RACK ? "retro rack" : choice == THEME_CUSTOM ?
-               (backdrop ? "custom backdrop" : "custom palette") : "default");
+    checkpoint("THEME", choice == THEME_RACK ? "retro rack" :
+               choice == THEME_GALLERY ? "classic gallery" :
+               choice == THEME_CUSTOM ? (backdrop ? "custom backdrop" : "custom palette") : "default");
     return true;
 }
 
 static void refresh_platform_theme(void) {
-    if (current_theme == THEME_CUSTOM && !apply_theme(THEME_CUSTOM))
+    if ((current_theme == THEME_CUSTOM || current_theme == THEME_GALLERY) && !apply_theme(current_theme))
         apply_theme(THEME_DEFAULT);
 }
 
@@ -359,7 +382,7 @@ static int read_theme_choice(const char *path) {
     unsigned char *record = read_asset(path, 2, &length);
     if (!record) return -1;
     int choice = length == 2 && record[1] == '\n' && record[0] >= '0' &&
-                 record[0] <= '2' ? record[0] - '0' : -1;
+                 record[0] < '0' + THEME_COUNT ? record[0] - '0' : -1;
     free(record);
     return choice;
 }
@@ -537,11 +560,19 @@ static size_t scan_roms(Catalog *c) {
     const size_t added = rom_scan_merge_progress(c, ROM_ROOT, report_scan_progress);
     scan_running = false;
     char status[128];
-    snprintf(status, sizeof(status), "%zu new ROMs", added);
+    snprintf(status, sizeof(status), "%zu new ROMs%s", added,
+             scan_counts.failed ? " (failed)" : scan_counts.truncated ? " (limit)" : "");
     checkpoint("SCAN", status);
+#ifdef EW_UNIFIED_ARCADE
+    snprintf(status, sizeof(status), "FC=%zu SFC=%zu GBA=%zu PGM=%zu PSIKYO=%zu M92=%zu CPS=%zu NEOGEO=%zu entries=%zu",
+             scan_counts.found[SCAN_FC], scan_counts.found[SCAN_SFC], scan_counts.found[SCAN_GBA],
+             scan_counts.found[SCAN_PGM], scan_counts.found[SCAN_PSIKYO], scan_counts.found[SCAN_M92],
+             scan_counts.found[SCAN_CPS], scan_counts.found[SCAN_NEOGEO], scan_counts.entries);
+#else
     snprintf(status, sizeof(status), "FC=%zu SFC=%zu GBA=%zu PGM=%zu PSIKYO=%zu M92=%zu entries=%zu",
              scan_counts.found[SCAN_FC], scan_counts.found[SCAN_SFC], scan_counts.found[SCAN_GBA],
              scan_counts.found[SCAN_PGM], scan_counts.found[SCAN_PSIKYO], scan_counts.found[SCAN_M92], scan_counts.entries);
+#endif
     checkpoint("SCAN_COUNTS", status);
     return added;
 }
@@ -608,7 +639,7 @@ static bool load_catalogue(void) {
         load_theme();
         if (arcade_marks_load(&arcade_marks, ARCADE_MARK_FILE, ARCADE_MARK_BACKUP))
             checkpoint("MARK", "loaded overrides");
-        launcher_config = (char *)read_asset(DATA_DIR "emulators.cfg", 4096, &len);
+        launcher_config = (char *)read_asset(DATA_DIR "emulators.cfg", 16384, &len);
         FILE *manual = fopen(SCAN_MANUAL, "rb");
         if (manual) { fclose(manual); scan_auto = false; }
         bool cached = !scan_auto && (read_cached_list(&catalogue, SCAN_CACHE) ||
@@ -932,8 +963,19 @@ static void refresh(void) {
     details = false;
 }
 
+static u32 alpha_color(u32 color, u8 alpha) {
+    return (color & 0xffffff00u) | (u32)alpha;
+}
+
 static void box(int x, int y, int w, int h, u32 color) {
     GRRLIB_Rectangle(x, y, w, h, color, true);
+}
+
+static void draw_panel(int x, int y, int w, int h) {
+    box(x + 2, y + 3, w, h, 0x00000046u);
+    box(x, y, w, h, backdrop ? alpha_color(colors[PANEL], 0xd8u) : colors[PANEL]);
+    GRRLIB_Rectangle(x, y, w, h, alpha_color(colors[EDGE], backdrop ? 0x50u : 0x38u), false);
+    box(x + 1, y + 1, w - 2, 1, alpha_color(colors[LIGHT], 0x22u));
 }
 
 static void draw_art(GRRLIB_texImg *tex, int x, int y, int w, int h) {
@@ -941,24 +983,52 @@ static void draw_art(GRRLIB_texImg *tex, int x, int y, int w, int h) {
     GRRLIB_DrawImgQuad(quad, tex, 0xffffffff);
 }
 
-/* Original platform silhouettes, all rectangles on a 24x24 grid. */
+/* Original platform silhouettes on a 24x24 grid for fallback and Retro Rack mode. */
 static void platform_icon(unsigned id, int x, int y, int scale, u32 ink, u32 cut) {
 #define PIX(X,Y,W,H,C) box(x+(X)*scale,y+(Y)*scale,(W)*scale,(H)*scale,C)
     if (!id) {
-        for (int i = 0; i < 4; ++i) PIX(3+(i%2)*10,3+(i/2)*10,8,8,ink);
-    } else if (id <= 2) {
-        if (id == 1) { PIX(1,5,22,14,0xcb5c65ff); PIX(3,6,18,12,ink); }
-        else { PIX(1,8,22,10,ink); PIX(3,6,18,14,ink); }
-        PIX(6,9,2,7,cut); PIX(4,11,6,2,cut);
-        PIX(14,10,2,2,cut); PIX(18,13,2,2,cut);
-        if (id == 2) { PIX(17,9,2,2,cut); PIX(15,14,2,2,cut); }
+        PIX(3,3,8,8,0xe85a68ff); PIX(13,3,8,8,0x998ef2ff);
+        PIX(3,13,8,8,0x52c2f2ff); PIX(13,13,8,8,0xf2c252ff);
+    } else if (id == 1) {
+        PIX(1,5,22,14,0x8c1e2eff); PIX(3,7,18,10,0xe8cb80ff);
+        PIX(5,9,2,6,cut); PIX(3,11,6,2,cut);
+        PIX(14,11,2,2,cut); PIX(17,9,2,2,cut);
+    } else if (id == 2) {
+        PIX(1,7,22,10,ink); PIX(3,5,18,14,ink);
+        PIX(6,9,2,6,cut); PIX(4,11,6,2,cut);
+        PIX(16,8,2,2,0x3a7be8ff); PIX(14,11,2,2,0x27b562ff);
+        PIX(18,11,2,2,0xe8404dff); PIX(16,14,2,2,0xf2c42eff);
     } else if (id == 3) {
-        PIX(2,6,20,13,ink); PIX(7,8,10,7,cut);
-        PIX(4,11,2,3,cut); PIX(18,11,2,2,cut);
+        PIX(1,5,22,14,0x5d52ccff); PIX(7,7,10,9,0x55d8ffff);
+        PIX(3,10,2,4,cut); PIX(2,11,4,2,cut);
+        PIX(18,11,2,2,0xe2e6f5ff); PIX(20,9,2,2,0xe2e6f5ff);
+    } else if (id == 4) {
+        /* PGM cartridge PCB */
+        PIX(3,3,18,14,0xcf3f30ff); PIX(5,5,14,10,0x261814ff);
+        PIX(7,7,10,6,0xf2b54eff); PIX(5,18,2,4,0xffd66bff);
+        PIX(9,18,2,4,0xffd66bff); PIX(13,18,2,4,0xffd66bff); PIX(17,18,2,4,0xffd66bff);
+    } else if (id == 5) {
+        /* Psikyo vertical fighter */
+        PIX(11,2,2,16,0xf2faffff); PIX(9,6,6,8,0x73f0b5ff);
+        PIX(3,11,18,3,0xf2faffff); PIX(5,14,4,2,0x27b887ff);
+        PIX(15,14,4,2,0x27b887ff); PIX(10,18,4,4,0x73f0b5ff);
+    } else if (id == 6) {
+        /* MAME upright arcade cabinet */
+        PIX(5,2,14,3,0xf5b842ff); PIX(5,5,14,9,ink);
+        PIX(7,7,10,5,0x45b8f5ff); PIX(4,14,16,3,0x263a5eff);
+        PIX(6,17,12,5,ink); PIX(15,18,2,2,0xff5252ff);
+    } else if (id == 7) {
+        /* CPS 6-button stick deck */
+        PIX(2,6,20,13,0x1d4ea3ff); PIX(3,7,18,11,cut);
+        PIX(6,4,4,4,0xe83b46ff); PIX(7,8,2,6,0xe2eaf6ff);
+        PIX(12,9,2,2,0x4da0ffff); PIX(15,8,2,2,0xf7c93bff); PIX(18,9,2,2,0xf24854ff);
+        PIX(12,13,2,2,0x4da0ffff); PIX(15,12,2,2,0xf7c93bff); PIX(18,13,2,2,0xf24854ff);
     } else {
-        PIX(5,2,14,12,ink); PIX(7,4,10,8,cut); PIX(4,14,16,3,ink); PIX(6,17,12,5,ink);
-        if (id == 5) { PIX(11,6,2,5,ink); PIX(9,8,6,2,ink); }
-        else { PIX(9,8,6,2,ink); PIX(15,15,2,2,cut); }
+        /* Neo Geo gold-trimmed 4-button deck */
+        PIX(2,6,20,13,0xe6c068ff); PIX(3,7,18,11,0x1c1d24ff);
+        PIX(6,4,4,4,0xe6c068ff); PIX(7,8,2,6,0xd8c290ff);
+        PIX(11,13,2,2,0xe83845ff); PIX(13,11,2,2,0xf2c029ff);
+        PIX(16,10,2,2,0x22b86aff); PIX(19,10,2,2,0x2b86f0ff);
     }
 #undef PIX
 }
@@ -968,18 +1038,32 @@ static void draw_cover(const Game *g, int x, int y, bool compact) {
     const float scale_x = scale_y * (widescreen ? 0.75f : 1.0f);
     const int w = (int)(COVER_W * scale_x), h = (int)(COVER_H * scale_y);
     if (cover_ready) {
+        box(x - w / 2 + 2, y + 3, w, h, 0x00000060u);
+        GRRLIB_Rectangle(x - w / 2 - 1, y - 1, w + 2, h + 2, alpha_color(colors[EDGE], 0x58u), false);
         draw_art(cover, x - w / 2, y, w, h);
     } else {
-        box(x - w / 2 + 7, y + 4, w - 14, h - 8, colors[BG]);
-        GRRLIB_Rectangle(x - w / 2 + 7, y + 4, w - 14, h - 8, colors[FOCUS], false);
-        if (current_theme == THEME_RACK) {
-            unsigned id = 1;
-            while (id < sizeof(systems)/sizeof(*systems) && strcmp(g->system, systems[id])) ++id;
+        const int bx = x - w / 2 + 6, by = y + 4, bw = w - 12, bh = h - 8;
+        box(bx + 2, by + 3, bw, bh, 0x00000048u);
+        box(bx, by, bw, bh, alpha_color(colors[BG], 0xecu));
+        box(bx, by, bw, compact ? 4 : 6, alpha_color(colors[EDGE], 0xd8u));
+        GRRLIB_Rectangle(bx, by, bw, bh, alpha_color(colors[EDGE], 0x60u), false);
+        unsigned id = 1;
+        while (id < sizeof(systems) / sizeof(*systems) && strcmp(g->system, systems[id])) ++id;
+        if (id >= sizeof(systems) / sizeof(*systems)) id = 0;
+        if (!compact && theme_logo && system_idx == id && current_theme >= THEME_CUSTOM) {
+            const int lw = widescreen ? 76 : 100;
+            const int lh = 38;
+            draw_art(theme_logo, x - lw / 2, y + h / 2 - 42, lw, lh);
+        } else if (current_theme == THEME_RACK || current_theme == THEME_GALLERY) {
             const int scale = compact ? 1 : 2;
-            if (id >= sizeof(systems)/sizeof(*systems)) id = 0;
-            platform_icon(id, x - 12 * scale, y + (compact ? 38 : 52), scale, colors[EDGE], colors[BG]);
-        } else label(x - 15, y + h / 2 - 25, g->system, 17, colors[EDGE], 50);
-        if (!compact) label(x - 45, y + h / 2 + 4, "暂无封面", 22, colors[MUTED], 95);
+            platform_icon(id, x - 12 * scale, y + (compact ? 32 : 48), scale, colors[EDGE], colors[BG]);
+        } else {
+            label(x - 18, y + h / 2 - 28, g->system, 17, colors[EDGE], 60);
+        }
+        if (!compact) {
+            label(x - 36, y + h / 2 + 12, "暂无封面", 18, colors[MUTED], 90);
+            label(x - 24, y + h / 2 + 38, g->system, 13, alpha_color(colors[EDGE], 0xccu), 56);
+        }
     }
 }
 
@@ -1511,6 +1595,12 @@ static void scan_now(void) {
         return;
     }
     (void)scan_roms(&fresh);
+    if (scan_counts.failed) {
+        catalog_free(&fresh);
+        snprintf(scan_message, sizeof(scan_message), "扫描失败，保留上次列表");
+        checkpoint("SCAN", "failed; kept previous list");
+        return;
+    }
     const bool saved = preserve_list(&fresh);
     memset(title_layouts, 0, sizeof(title_layouts));
     next_title_layout = 0;
@@ -1588,15 +1678,37 @@ enum { SET_THEME, SET_SCAN,
 #endif
        SET_ABOUT, SETTINGS_MAIN_COUNT };
 
+static void audit_media_covers(void) {
+    media_ok = media_missing = media_bad = 0;
+    media_scope_name = systems[system_idx] ? systems[system_idx] : "全部";
+    media_scanned = true;
+    if (sample_mode || !sd_mounted) return;
+    const size_t expected = COVER_W * COVER_H * 4;
+    for (size_t i = 0; i < catalogue.count; ++i) {
+        const Game *g = &catalogue.games[i];
+        if (systems[system_idx] && strcmp(g->system, systems[system_idx])) continue;
+        if (!safe_cover_path(g->path)) { ++media_bad; continue; }
+        char file[576];
+        snprintf(file, sizeof(file), DATA_DIR "covers/%s.gx", g->path);
+        FILE *in = fopen(file, "rb");
+        if (!in) { ++media_missing; continue; }
+        if (!fseek(in, 0, SEEK_END) && (size_t)ftell(in) == expected) ++media_ok;
+        else ++media_bad;
+        fclose(in);
+    }
+}
+
 static void draw_settings(void) {
     marquee_title = NULL;
     GRRLIB_FillScreen(colors[BG]);
     if (backdrop) draw_art(backdrop, 0, 0, 640, 480);
     const char *title = settings_view == SETTINGS_THEME ? "主题" :
-        settings_view == SETTINGS_ABOUT ? "关于" : "设置";
+        settings_view == SETTINGS_ABOUT ? "关于" :
+        settings_view == SETTINGS_INPUT ? "手柄设置" :
+        settings_view == SETTINGS_MEDIA ? "封面管理" : "设置";
     box(42, 40, 4, 35, colors[EDGE]);
     label(56, 38, title, 29, colors[LIGHT], 450);
-    box(42, 104, 556, 291, colors[PANEL]);
+    draw_panel(42, 104, 556, 291);
     if (settings_view == SETTINGS_INDEX) {
         label(475, 47, settings_page ? "2 / 2" : "1 / 2", 19, colors[MUTED], 92);
         const char *const names[] = {"主题", "游戏库扫描",
@@ -1612,21 +1724,78 @@ static void draw_settings(void) {
         unsigned count = settings_page ? 2 : SETTINGS_MAIN_COUNT;
         for (unsigned i = 0; i < count; ++i) {
             int y = 119 + i * 64;
-            if (i == settings_row) { box(52, y, 536, 53, colors[FOCUS]); box(52, y, 3, 53, colors[EDGE]); }
+            if (i == settings_row) { box(52, y, 536, 53, colors[FOCUS]); box(52, y, 4, 53, colors[EDGE]); }
             label(68, y + 11, settings_page ? (i ? "封面管理" : "手柄设置") : names[i],
-                  23, settings_page ? colors[MUTED] : colors[LIGHT], 253);
-            label(350, y + 13, settings_page ? "尚未开放" : values[i], 17, colors[MUTED], 221);
+                  23, colors[LIGHT], 253);
+            label(350, y + 13, settings_page ? (i ? "只读检测封面" : "按键与测试") : values[i], 17, colors[MUTED], 221);
         }
         label(48, 426, "上下 选择    左右 翻页    A 打开    B 返回", 17, colors[LIGHT], 544);
     } else if (settings_view == SETTINGS_THEME) {
-        for (unsigned i = 0; i < sizeof(theme_names)/sizeof(*theme_names); ++i) {
-            int y = 119 + i * 67;
-            if (i == theme_row) box(52, y, 536, 52, colors[FOCUS]);
-            label(68, y + 10, theme_names[i], 23, colors[LIGHT], 275);
-            if (i == current_theme) label(410, y + 13, "使用中", 18, colors[EDGE], 150);
+        static const u32 (*const swatches[THEME_COUNT])[COLOR_COUNT] = {
+            &default_colors, &rack_colors, &default_colors, &gallery_palettes[0]
+        };
+        for (unsigned i = 0; i < THEME_COUNT; ++i) {
+            int y = 116 + (int)i * 56;
+            if (i == theme_row) {
+                box(52, y, 536, 48, colors[FOCUS]);
+                box(52, y, 4, 48, colors[EDGE]);
+            }
+            const u32 *sw = i == THEME_GALLERY ? gallery_palettes[system_idx] : *swatches[i];
+            for (unsigned c = 0; c < 4; ++c) {
+                int sx = 68 + (int)c * 14;
+                box(sx, y + 15, 11, 18, sw[c]);
+                GRRLIB_Rectangle(sx, y + 15, 11, 18, 0xffffff55u, false);
+            }
+            label(136, y + 10, theme_names[i], 22, colors[LIGHT], 220);
+            if (i == current_theme) {
+                box(474, y + 11, 86, 26, alpha_color(colors[EDGE], 0x38u));
+                GRRLIB_Rectangle(474, y + 11, 86, 26, colors[EDGE], false);
+                label(488, y + 15, "使用中", 16, colors[EDGE], 64);
+            }
         }
-        if (theme_note) label(62, 335, theme_note, 18, colors[EDGE], 509);
+        if (theme_note) label(62, 354, theme_note, 17, colors[EDGE], 509);
+        else label(62, 354, current_theme == THEME_GALLERY ? "已启用 9 机种重绘图标与专属配色" :
+                   "按 A 立即切换并保存主题偏好", 16, colors[MUTED], 509);
         label(48, 426, "上下 选择    A 应用    B 返回", 17, colors[LIGHT], 544);
+    } else if (settings_view == SETTINGS_INPUT) {
+        label(64, 126, "手柄按键映射", 20, colors[EDGE], 260);
+        label(64, 162, "方向键 / 摇杆    移动选择与翻页", 17, colors[LIGHT], 500);
+        label(64, 192, "A / C 确认资料    B / Z 返回与搜索", 17, colors[LIGHT], 500);
+        label(64, 222, "+ / - 或 R / L    切换机种页签", 17, colors[LIGHT], 500);
+        label(64, 252, "2 / Y    打开设置 / 修改街机状态", 17, colors[LIGHT], 500);
+        label(64, 282, "HOME / Start    退出前端", 17, colors[LIGHT], 500);
+        char line[160];
+        snprintf(line, sizeof(line), "已连接：%s", input_test_devs[0] ? input_test_devs : "未检测");
+        label(64, 326, line, 16, colors[MUTED], 500);
+        snprintf(line, sizeof(line), "当前按键：%s",
+                 (input_test_held & KEY_A) ? "A" : (input_test_held & KEY_B) ? "B" :
+                 (input_test_held & KEY_UP) ? "上" : (input_test_held & KEY_DOWN) ? "下" :
+                 (input_test_held & KEY_LEFT) ? "左" : (input_test_held & KEY_RIGHT) ? "右" :
+                 (input_test_held & KEY_PLUS) ? "+" : (input_test_held & KEY_MINUS) ? "-" :
+                 (input_test_held & KEY_CLEAR) ? "1 / X" : (input_test_held & KEY_DELETE) ? "2 / Y" : "无");
+        label(64, 354, line, 17, colors[EDGE], 500);
+        label(48, 426, "任意按键测试    B / HOME 返回", 17, colors[LIGHT], 544);
+    } else if (settings_view == SETTINGS_MEDIA) {
+        char line[160];
+        snprintf(line, sizeof(line), "当前主题：%s", theme_names[current_theme]);
+        label(64, 128, line, 20, colors[LIGHT], 500);
+        snprintf(line, sizeof(line), "游戏总数：%zu 项    缓存模式：%s",
+                 catalogue.count, scan_auto ? "自动扫描" : "手动缓存");
+        label(64, 166, line, 18, colors[MUTED], 500);
+        snprintf(line, sizeof(line), "当前机种：%s", systems[system_idx] ? systems[system_idx] : "全部");
+        label(64, 204, line, 18, colors[MUTED], 500);
+        if (media_scanned) {
+            box(60, 248, 520, 96, alpha_color(colors[BG], 0x99u));
+            GRRLIB_Rectangle(60, 248, 520, 96, alpha_color(colors[EDGE], 0x55u), false);
+            snprintf(line, sizeof(line), "检测范围：%s（只读统计，不修改文件）", media_scope_name);
+            label(76, 260, line, 16, colors[EDGE], 490);
+            snprintf(line, sizeof(line), "完整封面：%u    缺失：%u    异常：%u",
+                     media_ok, media_missing, media_bad);
+            label(76, 298, line, 20, media_bad ? 0xff8585ffu : colors[LIGHT], 490);
+        } else {
+            label(64, 268, "按 A 只读检测当前机种的封面完整性。", 18, colors[EDGE], 500);
+        }
+        label(48, 426, "A 检测封面    B 返回", 17, colors[LIGHT], 544);
     } else {
         label(66, 129, "Emulation Wii", 30, colors[LIGHT], 497);
         label(66, 173, "版本 " EMU_VERSION, 18, colors[EDGE], 497);
@@ -1640,11 +1809,21 @@ static void draw_settings(void) {
 }
 
 static void handle_settings(u32 b) {
+    if (settings_view == SETTINGS_INPUT) {
+        input_test_held = b;
+        if (b & (KEY_B | KEY_HOME)) settings_view = SETTINGS_INDEX;
+        return;
+    }
+    if (settings_view == SETTINGS_MEDIA) {
+        if (b & (KEY_B | KEY_HOME)) settings_view = SETTINGS_INDEX;
+        else if (b & KEY_A) audit_media_covers();
+        return;
+    }
     if (b & (KEY_B | KEY_HOME)) {
         settings_view = settings_view == SETTINGS_INDEX ? SETTINGS_CLOSED : SETTINGS_INDEX;
     } else if (settings_view == SETTINGS_THEME) {
         if ((b & KEY_UP) && theme_row) --theme_row;
-        else if ((b & KEY_DOWN) && theme_row < THEME_CUSTOM) ++theme_row;
+        else if ((b & KEY_DOWN) && theme_row + 1 < THEME_COUNT) ++theme_row;
         else if (b & KEY_A) {
             if (!apply_theme(theme_row)) theme_note = "无法读取自定义主题";
             else if (!save_theme_choice(theme_row)) theme_note = "当前已切换，无法保存到 SD 卡";
@@ -1660,8 +1839,18 @@ static void handle_settings(u32 b) {
             }
         } else if ((b & KEY_UP) && settings_row) --settings_row;
         else if ((b & KEY_DOWN) && settings_row + 1 < (settings_page ? 2 : SETTINGS_MAIN_COUNT)) ++settings_row;
-        else if ((b & KEY_A) && !settings_page) {
-            switch (settings_row) {
+        else if (b & KEY_A) {
+            if (settings_page) {
+                if (settings_row == 0) {
+                    input_test_held = 0;
+                    settings_view = SETTINGS_INPUT;
+                    checkpoint("SETTINGS", "input test");
+                } else {
+                    media_scanned = false;
+                    settings_view = SETTINGS_MEDIA;
+                    checkpoint("SETTINGS", "media audit");
+                }
+            } else switch (settings_row) {
             case SET_THEME:
                 theme_row = current_theme;
                 theme_note = NULL;
@@ -1698,19 +1887,20 @@ static void draw(void) {
     char buf[544];
     GRRLIB_FillScreen(colors[BG]);
     if (backdrop) draw_art(backdrop, 0, 0, 640, 480);
-    box(38, 34, 5, 35, colors[EDGE]);
-    label(52, 34, "Emulation Wii", 29, colors[LIGHT], 290);
+    box(38, 33, 5, 36, colors[EDGE]);
+    label(52, 35, "Emulation Wii", 26, colors[LIGHT], 200);
     if (!typing && !details) {
-        box(481, 37, 121, 31, colors[PANEL]);
-        label(492, 42, "2 / Y 设置", 17, colors[EDGE], 109);
-        if (fallback_warning) label(340, 44, "目录读取失败", 16, colors[EDGE], 133);
-        else if (sample_mode) label(404, 44, "演示", 16, colors[EDGE], 64);
+        box(488, 34, 114, 34, backdrop ? alpha_color(colors[PANEL], 0xd8u) : colors[PANEL]);
+        GRRLIB_Rectangle(488, 34, 114, 34, alpha_color(colors[EDGE], 0x70u), false);
+        label(500, 41, "2 / Y 设置", 16, colors[EDGE], 96);
+        if (fallback_warning) label(332, 43, "目录读取失败", 16, colors[EDGE], 140);
+        else if (sample_mode) label(434, 43, "演示", 15, colors[EDGE], 48);
     } else if (fallback_warning) label(402, 43, "目录读取失败", 19, colors[EDGE], 199);
     else {
         label(402, 43, "中文游戏库", 20, colors[MUTED], 130);
         if (sample_mode) label(545, 44, "演示", 16, colors[EDGE], 55);
     }
-    box(38, 79, 564, 1, colors[FOCUS]);
+    box(38, 79, 564, 1, alpha_color(colors[EDGE], 0x44u));
 
     static const char *const tabs[] = {"全部", "FC", "SFC", "GBA", "PGM", "彩京", "MAME街机"
 #ifdef EW_UNIFIED_ARCADE
@@ -1719,25 +1909,37 @@ static void draw(void) {
     };
 #ifdef EW_UNIFIED_ARCADE
     if (!typing && !details && current_theme != THEME_DEFAULT && !fallback_warning) {
-        box(260, 36, 136, 35, colors[PANEL]);
-        box(260, 36, 3, 35, colors[EDGE]);
+        box(254, 31, 174, 40, backdrop ? alpha_color(colors[PANEL], 0xdau) : colors[PANEL]);
+        GRRLIB_Rectangle(254, 31, 174, 40, alpha_color(colors[EDGE], 0x68u), false);
+        box(254, 31, 4, 40, colors[EDGE]);
         if (theme_logo) {
-            int w = widescreen ? 68 : 90;
-            draw_art(theme_logo, 264 + (92 - w) / 2, 36, w, 35);
-            label(354, 47, tabs[system_idx], 12, colors[LIGHT], 41);
+            const int lw = widescreen ? 76 : 100;
+            const int lh = 36;
+            draw_art(theme_logo, 260 + (102 - lw) / 2, 33, lw, lh);
+            label(364, 43, tabs[system_idx], 13, colors[LIGHT], 60);
         } else {
-            platform_icon(system_idx, 269, 41, 1, colors[EDGE], colors[PANEL]);
-            label(302, 43, tabs[system_idx], 17, colors[LIGHT], 91);
+            platform_icon(system_idx, 268, 39, 1, colors[EDGE], colors[PANEL]);
+            label(300, 41, tabs[system_idx], 16, colors[LIGHT], 122);
         }
     }
-#endif
+    static const int tab_w[sizeof(tabs) / sizeof(*tabs)] = {48, 42, 46, 48, 50, 50, 82, 74, 84};
+    int tab_x = 38;
     for (size_t i = 0; i < sizeof(tabs) / sizeof(*tabs); ++i) {
-#ifdef EW_UNIFIED_ARCADE
-        const int x = 38 + (int)i * 62;
-        box(x,89,60,33,colors[i == system_idx ? FOCUS : PANEL]);
-        if (i == system_idx) box(x,120,60,2,colors[EDGE]);
-        label(x + 3,96,tabs[i],13,colors[i == system_idx ? EDGE : LIGHT],55);
+        const int w = tab_w[i];
+        const bool active = i == system_idx;
+        box(tab_x, 89, w, 33, active ? colors[FOCUS] : (backdrop ? alpha_color(colors[PANEL], 0xc8u) : colors[PANEL]));
+        GRRLIB_Rectangle(tab_x, 89, w, 33, alpha_color(active ? colors[EDGE] : colors[LIGHT], active ? 0x90u : 0x22u), false);
+        if (active) box(tab_x, 119, w, 3, colors[EDGE]);
+        wchar_t tw[32];
+        wide_text(tabs[i], tw, 32);
+        const unsigned tsz = 14;
+        const int text_w = (int)GRRLIB_WidthTTFW(font, tw, tsz);
+        const int tx = tab_x + (text_w < w ? (w - text_w) / 2 : 3);
+        GRRLIB_PrintfTTFW(tx, 97, font, tw, tsz, colors[active ? EDGE : LIGHT]);
+        tab_x += w + 5;
+    }
 #else
+    for (size_t i = 0; i < sizeof(tabs) / sizeof(*tabs); ++i) {
         if (current_theme == THEME_RACK) {
             int x = 38 + (int)i * 58;
             u32 tile = colors[i == system_idx ? FOCUS : PANEL];
@@ -1750,13 +1952,14 @@ static void draw(void) {
             if (i == system_idx) box(x, 92, 49, 27, colors[FOCUS]);
             label(x + 7, 95, tabs[i], 18, colors[i == system_idx ? EDGE : MUTED], 48);
         }
-#endif
     }
+#endif
     if (*query || typing) snprintf(buf, sizeof(buf), "搜索  %s", *query ? query : "拼音 / 首字母");
     else if (matches) snprintf(buf, sizeof(buf), "%u / %u", (unsigned)(selection + 1), (unsigned)matches);
     else snprintf(buf, sizeof(buf), "0 / 0");
 #ifdef EW_UNIFIED_ARCADE
-    label(404, 64, buf, 13, colors[MUTED], 198);
+    if (!typing && !details) label(434, 43, buf, 14, colors[MUTED], 50);
+    else label(404, 62, buf, 13, colors[MUTED], 198);
 #else
     label(current_theme == THEME_RACK ? 448 : 421, 94, buf, 17, colors[MUTED], current_theme == THEME_RACK ? 154 : 174);
 #endif
@@ -1772,8 +1975,8 @@ static void draw(void) {
         cover_pending = false;
     }
 
-    box(left, top, split - left - 10, bottom - top, colors[PANEL]);
-    box(split, top, right - split, bottom - top, colors[PANEL]);
+    draw_panel(left, top, split - left - 10, bottom - top);
+    draw_panel(split, top, right - split, bottom - top);
     if (details && g) {
         label(53, 144, "游戏资料", 18, colors[EDGE], 302);
         detail_title(g->title);
@@ -1797,21 +2000,38 @@ static void draw(void) {
         const size_t rows = typing ? 3 : ROWS;
         const size_t start = typing ? selection / rows * rows : list_top;
         const int step = typing ? 39 : 44;
+        const int list_w = split - left - 18;
         for (size_t r = 0; r < rows && start + r < matches; ++r) {
             const size_t i = start + r;
             const Game *row = &catalogue.games[results[i]];
             const int y = top + 7 + (int)r * step;
             if (i == selection) {
-                box(left + 4, y, split - left - 18, step - 4, colors[FOCUS]);
-                box(left + 4, y, 3, step - 4, colors[EDGE]);
+                box(left + 4, y, list_w, step - 4, colors[FOCUS]);
+                box(left + 4, y, 4, step - 4, colors[EDGE]);
+                box(left + 4, y, list_w, 1, alpha_color(colors[EDGE], 0x70u));
+                box(left + 4, y + step - 5, list_w, 1, alpha_color(colors[EDGE], 0x45u));
+            } else if (r % 2 == 1) {
+                box(left + 4, y, list_w, step - 4, 0xffffff09u);
             }
-            if (i == selection && !typing) selected_title(left + 15, y + 6, row->title, 256);
-            else title_label(left + 15, y + 6, row->title, 21, colors[LIGHT], 256);
+            if (i == selection && !typing) selected_title(left + 15, y + 6, row->title, 248);
+            else title_label(left + 15, y + 6, row->title, 21, colors[LIGHT], 248);
             const RomStatus status = display_status(row);
-            if (status)
-                label(split - 62, y + 9, rom_status_label(status), 14, rom_status_color(status), 46);
-            else
-                label(split - 62, y + 9, row->system, 16, colors[i == selection ? EDGE : MUTED], 43);
+            if (status) {
+                const u32 sc = rom_status_color(status);
+                box(split - 69, y + 9, 50, 20, alpha_color(sc, 0x2au));
+                GRRLIB_Rectangle(split - 69, y + 9, 50, 20, alpha_color(sc, 0x99u), false);
+                label(split - 63, y + 11, rom_status_label(status), 13, sc, 42);
+            } else {
+                label(split - 65, y + 9, row->system, 15, colors[i == selection ? EDGE : MUTED], 44);
+            }
+        }
+        if (!typing && matches > ROWS) {
+            const int bar_h = bottom - top - 16;
+            const int thumb_h = bar_h * (int)ROWS / (int)matches;
+            const int th = thumb_h < 18 ? 18 : thumb_h;
+            const int thumb_y = top + 8 + (int)((bar_h - th) * list_top / (matches - ROWS));
+            box(split - 15, top + 8, 3, bar_h, 0xffffff18u);
+            box(split - 15, thumb_y, 3, th, alpha_color(colors[EDGE], 0xc0u));
         }
         if (!g) {
             label(53, 152, "没有找到游戏", 21, colors[LIGHT], 305);
@@ -1884,6 +2104,7 @@ static u32 input(void) {
     WPAD_ScanPads();
     const u32 gc_ready = PAD_ScanPads();
     u32 held = 0;
+    input_test_devs[0] = 0;
     for (int chan = 0; chan < WPAD_MAX_WIIMOTES; ++chan) {
         u32 ext = WPAD_EXP_UNKNOWN;
         if (WPAD_Probe(chan, &ext) != WPAD_ERR_NONE) {
@@ -1894,6 +2115,8 @@ static u32 input(void) {
         const u32 wii = WPAD_ButtonsHeld(chan);
         const bool classic = ext == WPAD_EXP_CLASSIC;
         const bool nunchuk = ext == WPAD_EXP_NUNCHUK;
+        if (strlen(input_test_devs) < sizeof(input_test_devs) - 24)
+            strcat(input_test_devs, classic ? "经典手柄 " : nunchuk ? "遥控+双截棍 " : "Wii遥控器 ");
         if (!wii_active[chan] || previous_ext[chan] != ext) {
             checkpoint("INPUT", classic ? "Classic Controller" :
                         nunchuk ? "Wii Remote + Nunchuk" : "Wii Remote");
@@ -1930,6 +2153,8 @@ static u32 input(void) {
             checkpoint("INPUT", "GameCube Controller");
             gc_active[chan] = true;
         }
+        if (strlen(input_test_devs) < sizeof(input_test_devs) - 16)
+            strcat(input_test_devs, "GC手柄 ");
         const u16 gc = PAD_ButtonsHeld(chan);
         u32 keys = 0;
         for (size_t i = 0; i < sizeof(bindings) / sizeof(*bindings); ++i)

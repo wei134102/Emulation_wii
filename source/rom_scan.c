@@ -335,8 +335,10 @@ size_t rom_scan_merge_progress(Catalog *catalog, const char *rom_root, RomScanRe
     Scan scan = { .root = rom_root, .keys = keys, .key_count = catalog->count,
                   .limit = CATALOG_MAX - catalog->count, .progress = {.current = -1}, .report = report };
     if (report) report(&scan.progress);
-    collect(&scan, "", 0);
-    if (report) { scan.progress.entries = scan.entries; report(&scan.progress); }
+    const bool collected = collect(&scan, "", 0);
+    scan.progress.entries = scan.entries;
+    scan.progress.failed = !collected;
+    scan.progress.truncated = scan.count >= scan.limit || scan.entries >= MAX_SCAN_ENTRIES || scan.dirs >= MAX_SCAN_DIRS;
     FoundRom *found = scan.found;
     const size_t count = scan.count;
     size_t added = 0;
@@ -351,9 +353,9 @@ size_t rom_scan_merge_progress(Catalog *catalog, const char *rom_root, RomScanRe
     }
     // Allocate backing storage before extending the authoritative catalogue.
     char *storage = malloc(bytes);
-    if (!storage) goto done;
+    if (!storage) { scan.progress.failed = true; goto done; }
     Game *games = realloc(catalog->games, (catalog->count + unique) * sizeof(*games));
-    if (!games) { free(storage); goto done; }
+    if (!games) { free(storage); scan.progress.failed = true; goto done; }
     catalog->games = games;
     catalog->scan_text = storage;
     for (size_t i = 0; i < count; ++i) {
@@ -389,6 +391,7 @@ size_t rom_scan_merge_progress(Catalog *catalog, const char *rom_root, RomScanRe
         ++added;
     }
 done:
+    if (report) report(&scan.progress);
     for (size_t i = 0; i < count; ++i) free(found[i].path);
     free(found);
     free(keys);

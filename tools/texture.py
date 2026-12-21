@@ -30,11 +30,15 @@ def load_bitmap(file):
         return ImageOps.exif_transpose(img).convert("RGBA")
 
 
-def cover_texture(file):
+def cover_canvas(file):
     art = ImageOps.contain(load_bitmap(file), COVER, Image.Resampling.LANCZOS)
     canvas = Image.new("RGBA", COVER)
     canvas.paste(art, ((COVER[0] - art.width) // 2, (COVER[1] - art.height) // 2))
-    return gx_rgba8(canvas)
+    return canvas
+
+
+def cover_texture(file):
+    return gx_rgba8(cover_canvas(file))
 
 
 def demo_cover(i):
