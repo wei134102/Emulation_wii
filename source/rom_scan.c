@@ -223,7 +223,7 @@ static void recognized(Scan *s, const char *system) {
     if (!s->report) return;
     const char *const names[] = {"FC", "SFC", "GBA", "PGM", "PSIKYO", M92_SYSTEM
 #ifdef EW_UNIFIED_ARCADE
-        , "CPS", "NEOGEO"
+        , "FBNEO", "CPS", "NEOGEO"
 #define EW_SCAN_SYSTEM(i,f,e,m) , #i
         EW_CONSOLE_PLATFORMS(EW_SCAN_SYSTEM)
 #undef EW_SCAN_SYSTEM

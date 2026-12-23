@@ -147,7 +147,7 @@ static bool m92_launchable(const char *relative) {
 
 static const char *const systems[] = {NULL, "FC", "SFC", "GBA", "PGM", "PSIKYO", M92_SYSTEM
 #ifdef EW_UNIFIED_ARCADE
-, "CPS", "NEOGEO"
+, "FBNEO", "CPS", "NEOGEO"
 #define EW_TAB_SYSTEM(i,f,e,m) , #i
     EW_CONSOLE_PLATFORMS(EW_TAB_SYSTEM)
 #undef EW_TAB_SYSTEM
@@ -155,7 +155,7 @@ static const char *const systems[] = {NULL, "FC", "SFC", "GBA", "PGM", "PSIKYO",
 };
 static const char *const theme_keys[] = {"base", "nes", "snes", "gba", "pgm", "psikyo", "mame"
 #ifdef EW_UNIFIED_ARCADE
-    , "cps", "neogeo"
+    , "fbneo", "cps", "neogeo"
 #define EW_TAB_THEME(i,f,e,m) , f
     EW_CONSOLE_PLATFORMS(EW_TAB_THEME)
 #undef EW_TAB_THEME
@@ -170,6 +170,7 @@ static const u32 gallery_palettes[sizeof(theme_keys) / sizeof(*theme_keys)][COLO
     {0x0d1b19ff, 0x172e2bff, 0x1b5246ff, 0x73f0b5ff, 0xf2fff9ff, 0xb2d6c8ff}, /* psikyo */
     {0x0e1526ff, 0x182442ff, 0x22427aff, 0xffd466ff, 0xf6f9ffff, 0xb9c9e3ff}, /* mame */
 #ifdef EW_UNIFIED_ARCADE
+    {0x171627ff, 0x29263dff, 0x49336bff, 0xfca477ff, 0xfff5eeff, 0xd6c6e3ff}, /* fbneo */
     {0x0f1528ff, 0x192344ff, 0x273e80ff, 0x7bb6ffff, 0xf4f8ffff, 0xbacae6ff}, /* cps */
     {0x15141aff, 0x22202aff, 0x4a3b22ff, 0xf2cc72ff, 0xfffbf0ff, 0xcfc6b2ff}, /* neogeo */
 #define EW_TAB_PALETTE(i,f,e,m) {0x101724ff,0x1b2638ff,0x224658ff,0x6cead0ff,0xf4f8ffff,0xb5c6d8ff},
@@ -585,10 +586,10 @@ static size_t scan_roms(Catalog *c) {
              scan_counts.failed ? " (failed)" : scan_counts.truncated ? " (limit)" : "");
     checkpoint("SCAN", status);
 #ifdef EW_UNIFIED_ARCADE
-    snprintf(status, sizeof(status), "FC=%zu SFC=%zu GBA=%zu PGM=%zu PSIKYO=%zu M92=%zu CPS=%zu NEOGEO=%zu entries=%zu",
+    snprintf(status, sizeof(status), "FC=%zu SFC=%zu GBA=%zu PGM=%zu PSIKYO=%zu M92=%zu FBNEO=%zu CPS=%zu NEOGEO=%zu entries=%zu",
              scan_counts.found[SCAN_FC], scan_counts.found[SCAN_SFC], scan_counts.found[SCAN_GBA],
              scan_counts.found[SCAN_PGM], scan_counts.found[SCAN_PSIKYO], scan_counts.found[SCAN_M92],
-             scan_counts.found[SCAN_CPS], scan_counts.found[SCAN_NEOGEO], scan_counts.entries);
+             scan_counts.found[SCAN_FBNEO], scan_counts.found[SCAN_CPS], scan_counts.found[SCAN_NEOGEO], scan_counts.entries);
 #else
     snprintf(status, sizeof(status), "FC=%zu SFC=%zu GBA=%zu PGM=%zu PSIKYO=%zu M92=%zu entries=%zu",
              scan_counts.found[SCAN_FC], scan_counts.found[SCAN_SFC], scan_counts.found[SCAN_GBA],
@@ -1088,12 +1089,16 @@ static void platform_icon(unsigned id, int x, int y, int scale, u32 ink, u32 cut
         PIX(7,7,10,5,0x45b8f5ff); PIX(4,14,16,3,0x263a5eff);
         PIX(6,17,12,5,ink); PIX(15,18,2,2,0xff5252ff);
     } else if (id == 7) {
+        /* FBNeo arcade PCB */
+        PIX(2,4,20,15,0x49336bff); PIX(5,6,14,10,0xfca477ff);
+        PIX(8,8,8,6,cut); PIX(5,19,14,2,0xfca477ff);
+    } else if (id == 8) {
         /* CPS 6-button stick deck */
         PIX(2,6,20,13,0x1d4ea3ff); PIX(3,7,18,11,cut);
         PIX(6,4,4,4,0xe83b46ff); PIX(7,8,2,6,0xe2eaf6ff);
         PIX(12,9,2,2,0x4da0ffff); PIX(15,8,2,2,0xf7c93bff); PIX(18,9,2,2,0xf24854ff);
         PIX(12,13,2,2,0x4da0ffff); PIX(15,12,2,2,0xf7c93bff); PIX(18,13,2,2,0xf24854ff);
-    } else if (id == 8) {
+    } else if (id == 9) {
         /* Neo Geo gold-trimmed 4-button deck */
         PIX(2,6,20,13,0xe6c068ff); PIX(3,7,18,11,0x1c1d24ff);
         PIX(6,4,4,4,0xe6c068ff); PIX(7,8,2,6,0xd8c290ff);
@@ -1173,6 +1178,15 @@ static bool restore_selection_from(const char *path, const char *note) {
     if (!last || last[1]) goto end;
     *last = 0;
     if (!*rom || !safe_cover_path(rom)) goto end;
+    if (tab_index) {
+        for (size_t i = 0; i < catalogue.count; ++i) {
+            const Game *g = &catalogue.games[i];
+            if (strcmp(g->path, rom)) continue;
+            for (size_t j = 1; j < sizeof(systems)/sizeof(*systems); ++j)
+                if (!strcmp(g->system, systems[j])) { tab_index = j; break; }
+            break;
+        }
+    }
     const size_t count = catalog_search(&catalogue, search, systems[tab_index], results);
     for (size_t i = 0; i < count; ++i) {
         if (!strcmp(catalogue.games[results[i]].path, rom)) {
@@ -1616,7 +1630,7 @@ static void draw_scan_settings(void) {
     if (scan_counts_visible) {
         const char *const names[] = {"FC", "SFC", "GBA", "PGM", "彩京", "MAME"
 #ifdef EW_UNIFIED_ARCADE
-            , "CPS", "Neo Geo"
+            , "FBNeo", "CPS", "Neo Geo"
 #define EW_SCAN_NAME(i,f,e,m) , #i
             EW_CONSOLE_PLATFORMS(EW_SCAN_NAME)
 #undef EW_SCAN_NAME
@@ -1625,7 +1639,7 @@ static void draw_scan_settings(void) {
         label(53, 301, "已识别 ROM", 16, colors[MUTED], 130);
         char total[88];
         for (int i = 0; i < SCAN_SYSTEMS; ++i) {
-            const int columns=SCAN_SYSTEMS>10?10:SCAN_SYSTEMS;
+            const int columns=SCAN_SYSTEMS>20?11:(SCAN_SYSTEMS>10?10:SCAN_SYSTEMS);
             const int w=535/columns, x=53+(i%columns)*w;
             const int y=323+(i/columns)*25;
             const bool active=scan_running && scan_counts.current==i;
@@ -1923,9 +1937,11 @@ static void draw_settings(void) {
     } else {
         label(66, 129, "Emulation Wii", 30, colors[LIGHT], 497);
         label(66, 173, "版本 " EMU_VERSION, 18, colors[EDGE], 497);
-        label(66, 221, "Wii 复古游戏前端", 24, colors[LIGHT], 497);
-        label(66, 269, "按机种查看，支持中文名称、封面和游戏资料。", 18, colors[MUTED], 497);
-        label(66, 306, "游戏由各机种的模拟器运行。", 18, colors[MUTED], 497);
+        label(66, 205, "by:86年复古游戏厅", 22, colors[LIGHT], 497);
+        label(66, 242, "本程序由 AI 主导编译", 18, colors[EDGE], 497);
+        label(66, 278, "Wii 复古游戏前端", 22, colors[LIGHT], 497);
+        label(66, 315, "按机种查看，支持中文名称、封面和游戏资料。", 18, colors[MUTED], 497);
+        label(66, 348, "游戏由各机种的模拟器运行。", 18, colors[MUTED], 497);
         label(48, 426, "B 返回", 17, colors[LIGHT], 544);
     }
     GRRLIB_Render();
@@ -2042,9 +2058,9 @@ static void draw(void) {
     }
     box(38, 79, 564, 1, alpha_color(colors[EDGE], 0x44u));
 
-    static const char *const tabs[] = {"全部", "FC", "SFC", "GBA", "PGM", "彩京", "MAME街机"
+    static const char *const tabs[] = {"全部", "FC", "SFC", "GBA", "PGM", "彩京", "MAME"
 #ifdef EW_UNIFIED_ARCADE
-        , "CPS街机", "Neo Geo"
+        , "FBNeo", "CPS街机", "Neo Geo"
 #define EW_TAB_LABEL(i,f,e,m) , #i
         EW_CONSOLE_PLATFORMS(EW_TAB_LABEL)
 #undef EW_TAB_LABEL
@@ -2065,10 +2081,10 @@ static void draw(void) {
             label(272, 41, tabs[system_idx], 16, colors[LIGHT], 122);
         }
     }
-    static const int tab_w[] = {48, 42, 46, 48, 50, 50, 82, 74, 84};
+    static const int tab_w[] = {45, 37, 40, 40, 42, 44, 66, 66, 66, 72};
     int tab_x = 38;
-    const size_t first_tab=(system_idx/9)*9;
-    const size_t last_tab=first_tab+9;
+    const size_t first_tab=system_idx<10 ? 0 : 10+((system_idx-10)/9)*9;
+    const size_t last_tab=first_tab ? first_tab+9 : 10;
     for (size_t i=first_tab; i<sizeof(tabs)/sizeof(*tabs) && i<last_tab; ++i) {
         const int w = i<sizeof(tab_w)/sizeof(*tab_w)?tab_w[i]:60;
         const bool active = i == system_idx;
@@ -2225,8 +2241,8 @@ static void draw(void) {
             label(38, 454, note, 14, view_filter ? colors[EDGE] : colors[MUTED], 330);
         }
     }
-    // Keep the build version in the unused right side of the footer.
-    label(448, 454, "v" EMU_VERSION, 14, colors[MUTED], 154);
+    // Keep the author credit and build version together at the right of the footer.
+    label(402, 454, "by:86年复古游戏厅  v" EMU_VERSION, 14, colors[MUTED], 200);
     GRRLIB_Render();
     // Finish the queued XFB copy before waiting for input.
     GX_DrawDone();

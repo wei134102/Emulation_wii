@@ -58,6 +58,10 @@ static bool load_catalog(Catalog *out, char *text, bool cache) {
             games = tmp;
             capacity = new_cap;
         }
+#ifdef EW_UNIFIED_ARCADE
+        // Migrate v0.8.4 catalogue/cache rows without changing their paths or manual marks.
+        if (!strcmp(f[0], "M92") && !strncmp(f[7], "fbneo_other/", 12)) f[0] = "FBNEO";
+#endif
         games[count++] = (Game){f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], status};
     }
     if (cache ? count != expected : count == 0) goto bad_rows;

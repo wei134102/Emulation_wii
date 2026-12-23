@@ -23,6 +23,15 @@ int main(void) {
     assert(!ew_arcade_route("mame2003plus/CoreB2/../sdungeon.zip"));
     assert(!ew_arcade_route("mame2003plus/CoreG2/aerofgt.zip"));
     assert(!ew_arcade_route("cps/cps2/foo/ffight.zip"));
+    match("fbneo_other/konami/xmen.zip","FBNEO","/fbneo_konami/");
+    match("fbneo_other/sega/astorm.zip","FBNEO","/fbneo_sega/");
+    match("fbneo_other/cave_toaplan/agallet.zip","FBNEO","/fbneo_cave_toaplan/");
+    match("fbneo_other/taito_dataeast/boogwing.zip","FBNEO","/fbneo_taito_dataeast/");
+    match("fbneo_other/classic/narc.zip","FBNEO","/fbneo_classic/");
+    match("fbneo_other/other90s/aligator.zip","FBNEO","/fbneo_other90s/");
+    assert(!ew_arcade_route("fbneo_other/unknown/foo.zip"));
+    assert(!ew_arcade_route("fbneo_other/sega/../xmen.zip"));
+    assert(!ew_arcade_route("cave_cv1000/mushisam.zip"));
     return 0;
 }
 

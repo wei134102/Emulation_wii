@@ -18,6 +18,7 @@ SYSTEM_KEYS = (
     "pgm",
     "psikyo",
     "mame",
+    "fbneo",
     "cps",
     "neogeo",
     "md",
@@ -681,6 +682,23 @@ def _draw_console(key: str) -> Image.Image:
     return _add_drop_shadow(c, radius=7, alpha=125)
 
 
+def _draw_fbneo() -> Image.Image:
+    """Original purple-orange arcade circuit board."""
+    c = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(c)
+    cx = W // 2
+    d.rounded_rectangle((cx-91, 20, cx+91, 163), 18, fill=_hex("#49336B"), outline=_hex("#FCA477"), width=5)
+    for x in range(cx-72, cx+73, 24):
+        d.line((x, 25, x, 54, cx, 75), fill=_hex("#E49A65"), width=3)
+        d.line((x, 155, x, 123, cx, 100), fill=_hex("#E49A65"), width=3)
+    d.rounded_rectangle((cx-48, 55, cx+48, 125), 8, fill=_hex("#211D35"), outline=_hex("#FCA477"), width=4)
+    d.rounded_rectangle((cx-26, 70, cx+26, 110), 4, fill=_hex("#ECA477"))
+    for y in (60, 80, 100, 120):
+        d.line((cx-60,y,cx-48,y), fill=_hex("#FFE2A8"), width=4)
+        d.line((cx+48,y,cx+60,y), fill=_hex("#FFE2A8"), width=4)
+    return _add_drop_shadow(c, radius=7, alpha=125)
+
+
 _RENDERERS = {
     "base": _draw_base,
     "nes": _draw_nes,
@@ -689,9 +707,10 @@ _RENDERERS = {
     "pgm": _draw_pgm,
     "psikyo": _draw_psikyo,
     "mame": _draw_mame,
+    "fbneo": _draw_fbneo,
     "cps": _draw_cps,
     "neogeo": _draw_neogeo,
-    **{key: (lambda key=key: _draw_console(key)) for key in SYSTEM_KEYS[9:]},
+    **{key: (lambda key=key: _draw_console(key)) for key in SYSTEM_KEYS[10:]},
 }
 
 

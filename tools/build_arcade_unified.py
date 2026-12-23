@@ -13,7 +13,7 @@ flavor="arcade-unified-theme-test" if a.theme_test else "arcade-unified"
 b.BUILD=b.ROOT/"build"/flavor
 b.DIST=b.ROOT/"dist"/flavor
 b.APP=b.DIST/"apps/emulation_wii"
-b.VERSION="0.7.0-theme-platform-test" if a.theme_test else "0.8.2"
+b.VERSION="0.7.0-theme-platform-test" if a.theme_test else "0.8.5"
 source=b.ROOT/"SD READY/apps/emulation_wii"
 generate(source,b.BUILD/"unified_mame_index.h")
 font=a.font or source/"font.ttf"

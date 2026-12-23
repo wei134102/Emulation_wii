@@ -52,9 +52,10 @@ class UnifiedArcadeTests(unittest.TestCase):
         catalog = self.tmp/"catalog.tsv"
         rows = ["EMULATION_WII_V1", "M92\tExample\t\t\t\t\t\tmame2003plus/CoreG/aerofgt.zip",
                 "CPS\tExample CPS\t\t\t\t\t\tcps/cps1/ffight.zip",
-                "NEOGEO\tExample Neo\t\t\t\t\t\tneogeo/mslug.zip"]
+                "NEOGEO\tExample Neo\t\t\t\t\t\tneogeo/mslug.zip",
+                "M92\tLegacy FBNeo\t\t\t\t\t\tfbneo_other/konami/punkshot2.zip"]
         catalog.write_text("\n".join(rows)+"\n",encoding="ascii",newline="\n")
-        self.assertIn("3 rows, 3 resolved",self.run_native("arcade_catalogue_test",
+        self.assertIn("4 rows, 4 resolved",self.run_native("arcade_catalogue_test",
                       ("arcade_route.c","catalog.c","title_initials.c"),self.fixture(),catalog))
 
 

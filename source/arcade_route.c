@@ -11,6 +11,14 @@ static const ArcadeRoute cps12={"CPS",PREFIX "fbneo_cps12/boot.dol","FBNeo CPS-1
 static const ArcadeRoute cps3={"CPS",EW_CPS3_FBA_DOL,"FBA2012 CPS-3 VM"};
 static const ArcadeRoute neo={"NEOGEO",PREFIX "fbneo_neogeo/boot.dol","FBNeo Neo Geo"};
 static const ArcadeRoute m92={"M92",PREFIX "mame_m92/boot.dol","M92"};
+/* FBNeo board groups share the existing general arcade list. */
+static const ArcadeRoute fbneo_konami={"FBNEO",PREFIX "fbneo_konami/boot.dol","FBNeo Konami"};
+static const ArcadeRoute fbneo_sega={"FBNEO",PREFIX "fbneo_sega/boot.dol","FBNeo Sega"};
+static const ArcadeRoute fbneo_cave_toaplan={"FBNEO",PREFIX "fbneo_cave_toaplan/boot.dol","FBNeo CAVE / Toaplan"};
+static const ArcadeRoute fbneo_taito_dataeast={"FBNEO",PREFIX "fbneo_taito_dataeast/boot.dol","FBNeo Taito / Data East"};
+static const ArcadeRoute fbneo_classic={"FBNEO",PREFIX "fbneo_classic/boot.dol","FBNeo Classic"};
+static const ArcadeRoute fbneo_other90s={"FBNEO",PREFIX "fbneo_other90s/boot.dol","FBNeo Other 90s"};
+
 
 static bool zip(const char *name) {
     const char *p=name;
@@ -33,6 +41,13 @@ const ArcadeRoute *ew_arcade_route(const char *relative) {
     if ((n=after(relative,"neogeo/"))) return zip(n) && strcmp(n,"neogeo.zip") ? &neo : NULL;
     if ((n=after(relative,"cps/cps1/")) || (n=after(relative,"cps/cps2/"))) return zip(n) ? &cps12 : NULL;
     if ((n=after(relative,"cps/cps3/"))) return zip(n) ? &cps3 : NULL;
+    if ((n=after(relative,"fbneo_other/konami/"))) return zip(n) ? &fbneo_konami : NULL;
+    if ((n=after(relative,"fbneo_other/sega/"))) return zip(n) ? &fbneo_sega : NULL;
+    if ((n=after(relative,"fbneo_other/cave_toaplan/"))) return zip(n) ? &fbneo_cave_toaplan : NULL;
+    if ((n=after(relative,"fbneo_other/taito_dataeast/"))) return zip(n) ? &fbneo_taito_dataeast : NULL;
+    if ((n=after(relative,"fbneo_other/classic/"))) return zip(n) ? &fbneo_classic : NULL;
+    if ((n=after(relative,"fbneo_other/other90s/"))) return zip(n) ? &fbneo_other90s : NULL;
+
     if ((n=after(relative,"mame2003/")) && m92_set(n)) return &m92;
     if ((n=after(relative,"mame2003/M92/"))) return m92_set(n) ? &m92 : NULL;
 #ifdef EW_UNIFIED_ARCADE
@@ -52,6 +67,6 @@ const ArcadeRoute *ew_arcade_route(const char *relative) {
 }
 
 bool ew_arcade_system(const char *system) {
-    return system && (!strcmp(system,"CPS") || !strcmp(system,"NEOGEO") || !strcmp(system,"M92"));
+    return system && (!strcmp(system,"CPS") || !strcmp(system,"NEOGEO") || !strcmp(system,"M92") || !strcmp(system,"FBNEO"));
 }
 
