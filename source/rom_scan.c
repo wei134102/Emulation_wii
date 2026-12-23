@@ -49,6 +49,8 @@ static bool make_absolute(char path[768], const char *root, const char *name) {
 }
 
 static const char *system_for(const char *path) {
+    const EwConsole *extra=ew_console_for_path(path);
+    if(extra)return extra->system;
     const char *ext = strrchr(path, '.');
     if (!ext) return NULL;
     if (!compare_names(ext, ".nes")) return "FC";
@@ -222,6 +224,9 @@ static void recognized(Scan *s, const char *system) {
     const char *const names[] = {"FC", "SFC", "GBA", "PGM", "PSIKYO", M92_SYSTEM
 #ifdef EW_UNIFIED_ARCADE
         , "CPS", "NEOGEO"
+#define EW_SCAN_SYSTEM(i,f,e,m) , #i
+        EW_CONSOLE_PLATFORMS(EW_SCAN_SYSTEM)
+#undef EW_SCAN_SYSTEM
 #endif
     };
     for (int i = 0; i < SCAN_SYSTEMS; ++i) {
@@ -301,7 +306,7 @@ static bool collect(Scan *s, const char *folder, unsigned depth) {
             continue;
         }
         if (!S_ISREG(info.st_mode) || info.st_size <= 0) continue;
-        const char *system = system_for(name);
+        const char *system = system_for(relative);
         const char *ext = strrchr(name, '.');
         const VerifiedZip *entry = NULL;
         RomStatus status = ROM_NO_STATUS;
@@ -325,7 +330,7 @@ static bool collect(Scan *s, const char *folder, unsigned depth) {
         FILE *f = fopen(absolute, "rb");
         if (!f) continue;
         unsigned char signature[4];
-        const bool readable = ew_arcade_system(system) ?
+        const bool readable = (ew_arcade_system(system) || (ew_console_for_system(system) && ext && !compare_names(ext,".zip"))) ?
             fread(signature, 1, sizeof(signature), f) == sizeof(signature) &&
             !memcmp(signature, "PK\003\004", sizeof(signature)) : fgetc(f) != EOF;
         fclose(f);

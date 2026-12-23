@@ -1,12 +1,13 @@
 #include "channel_candidates.h"
 
 #include "return_policy.h"
+#include "console_platforms.h"
 #include <string.h>
 
 bool ew_return_launcher(const char *system) {
     return system && (!strcmp(system, "FC") || !strcmp(system, "SFC") || !strcmp(system, "GBA") ||
                       !strcmp(system, "PGM") || !strcmp(system, "PSIKYO") || !strcmp(system, "M92") ||
-                      !strcmp(system, "CPS") || !strcmp(system, "NEOGEO"));
+                      !strcmp(system, "CPS") || !strcmp(system, "NEOGEO") || ew_console_for_system(system));
 }
 
 ReturnPolicy ew_return_policy(uint64_t candidate, int ios, int tmd_ok, unsigned ticket_views) {

@@ -16,6 +16,7 @@
 #include "arcade_marks.h"
 #include "arcade_route.h"
 #include "rom_scan.h"
+#include "console_platforms.h"
 #include "m92_game.h"
 #include "launcher_config.h"
 #include "assets.h"
@@ -147,11 +148,17 @@ static bool m92_launchable(const char *relative) {
 static const char *const systems[] = {NULL, "FC", "SFC", "GBA", "PGM", "PSIKYO", M92_SYSTEM
 #ifdef EW_UNIFIED_ARCADE
 , "CPS", "NEOGEO"
+#define EW_TAB_SYSTEM(i,f,e,m) , #i
+    EW_CONSOLE_PLATFORMS(EW_TAB_SYSTEM)
+#undef EW_TAB_SYSTEM
 #endif
 };
 static const char *const theme_keys[] = {"base", "nes", "snes", "gba", "pgm", "psikyo", "mame"
 #ifdef EW_UNIFIED_ARCADE
     , "cps", "neogeo"
+#define EW_TAB_THEME(i,f,e,m) , f
+    EW_CONSOLE_PLATFORMS(EW_TAB_THEME)
+#undef EW_TAB_THEME
 #endif
 };
 static const u32 gallery_palettes[sizeof(theme_keys) / sizeof(*theme_keys)][COLOR_COUNT] = {
@@ -165,6 +172,9 @@ static const u32 gallery_palettes[sizeof(theme_keys) / sizeof(*theme_keys)][COLO
 #ifdef EW_UNIFIED_ARCADE
     {0x0f1528ff, 0x192344ff, 0x273e80ff, 0x7bb6ffff, 0xf4f8ffff, 0xbacae6ff}, /* cps */
     {0x15141aff, 0x22202aff, 0x4a3b22ff, 0xf2cc72ff, 0xfffbf0ff, 0xcfc6b2ff}, /* neogeo */
+#define EW_TAB_PALETTE(i,f,e,m) {0x101724ff,0x1b2638ff,0x224658ff,0x6cead0ff,0xf4f8ffff,0xb5c6d8ff},
+    EW_CONSOLE_PLATFORMS(EW_TAB_PALETTE)
+#undef EW_TAB_PALETTE
 #endif
 };
 _Static_assert(sizeof(theme_keys) / sizeof(*theme_keys) == sizeof(systems) / sizeof(*systems),
@@ -585,6 +595,11 @@ static size_t scan_roms(Catalog *c) {
              scan_counts.found[SCAN_PGM], scan_counts.found[SCAN_PSIKYO], scan_counts.found[SCAN_M92], scan_counts.entries);
 #endif
     checkpoint("SCAN_COUNTS", status);
+#ifdef EW_UNIFIED_ARCADE
+#define EW_COUNT_ONE(i,f,e,m) snprintf(status,sizeof(status),#i "=%zu",scan_counts.found[SCAN_##i]); checkpoint("SCAN_COUNTS",status);
+    EW_CONSOLE_PLATFORMS(EW_COUNT_ONE)
+#undef EW_COUNT_ONE
+#endif
     return added;
 }
 
@@ -1078,18 +1093,22 @@ static void platform_icon(unsigned id, int x, int y, int scale, u32 ink, u32 cut
         PIX(6,4,4,4,0xe83b46ff); PIX(7,8,2,6,0xe2eaf6ff);
         PIX(12,9,2,2,0x4da0ffff); PIX(15,8,2,2,0xf7c93bff); PIX(18,9,2,2,0xf24854ff);
         PIX(12,13,2,2,0x4da0ffff); PIX(15,12,2,2,0xf7c93bff); PIX(18,13,2,2,0xf24854ff);
-    } else {
+    } else if (id == 8) {
         /* Neo Geo gold-trimmed 4-button deck */
         PIX(2,6,20,13,0xe6c068ff); PIX(3,7,18,11,0x1c1d24ff);
         PIX(6,4,4,4,0xe6c068ff); PIX(7,8,2,6,0xd8c290ff);
         PIX(11,13,2,2,0xe83845ff); PIX(13,11,2,2,0xf2c029ff);
         PIX(16,10,2,2,0x22b86aff); PIX(19,10,2,2,0x2b86f0ff);
+    } else {
+        /* Generic cartridge/handheld badge for newly added systems. */
+        PIX(2,4,20,15,ink); PIX(5,6,14,10,cut);
+        PIX(7,8,10,5,0x6cead0ff); PIX(6,20,12,2,ink);
     }
 #undef PIX
 }
 
 static void draw_cover(const Game *g, int x, int y, bool compact) {
-    const float scale_y = compact ? 0.52f : 1.0f;
+    const float scale_y = compact ? 0.52f : 1.25f;
     const float scale_x = scale_y * (widescreen ? 0.75f : 1.0f);
     const int w = (int)(COVER_W * scale_x), h = (int)(COVER_H * scale_y);
     if (cover_ready) {
@@ -1111,7 +1130,7 @@ static void draw_cover(const Game *g, int x, int y, bool compact) {
             draw_art(theme_logo, x - lw / 2, y + h / 2 - 42, lw, lh);
         } else if (current_theme == THEME_RACK || current_theme == THEME_GALLERY) {
             const int scale = compact ? 1 : 2;
-            platform_icon(id, x - 12 * scale, y + (compact ? 32 : 48), scale, colors[EDGE], colors[BG]);
+            platform_icon(id, x - 12 * scale, y + (compact ? 32 : h / 2 - 48), scale, colors[EDGE], colors[BG]);
         } else {
             label(x - 18, y + h / 2 - 28, g->system, 17, colors[EDGE], 60);
         }
@@ -1137,8 +1156,14 @@ static bool restore_selection_from(const char *path, const char *note) {
     if (size < sizeof(header) + 4 || memchr(state, 0, size) ||
         memcmp(state, header, sizeof(header) - 1)) goto end;
     char *tab = state + sizeof(header) - 1;
-    if (*tab < '0' || *tab >= '0' + sizeof(systems) / sizeof(*systems) || tab[1] != '\n') goto end;
-    char *search = tab + 2;
+    size_t tab_index = 0;
+    unsigned digits = 0;
+    while (*tab >= '0' && *tab <= '9' && digits < 3) {
+        tab_index = tab_index * 10 + (size_t)(*tab++ - '0');
+        ++digits;
+    }
+    if (!digits || *tab != '\n' || tab_index >= sizeof(systems) / sizeof(*systems)) goto end;
+    char *search = tab + 1;
     char *rom = strchr(search, '\n');
     if (!rom || (size_t)(rom - search) >= sizeof(query)) goto end;
     *rom++ = 0;
@@ -1148,7 +1173,6 @@ static bool restore_selection_from(const char *path, const char *note) {
     if (!last || last[1]) goto end;
     *last = 0;
     if (!*rom || !safe_cover_path(rom)) goto end;
-    const size_t tab_index = (size_t)(*tab - '0');
     const size_t count = catalog_search(&catalogue, search, systems[tab_index], results);
     for (size_t i = 0; i < count; ++i) {
         if (!strcmp(catalogue.games[results[i]].path, rom)) {
@@ -1227,6 +1251,9 @@ static const Emulator *emulator_for(const Game *g) {
          "街机只支持 .zip", "未找到彩京核心", "PSIKYO preflight", "starting PSIKYO core"},
         {M92_SYSTEM, M92_BOOT_DOL, ".zip", NULL,
          "目前只支持 .zip", "未找到 M92 核心", "M92 preflight", "starting M92 core"},
+#define EW_EXTRA_EMU(i,f,e,m) {#i, DATA_DIR "cores/" f "/boot.dol", ".zip",NULL,"游戏格式不受支持","未找到 " #i " 核心",#i " preflight","starting " #i " core"},
+        EW_CONSOLE_PLATFORMS(EW_EXTRA_EMU)
+#undef EW_EXTRA_EMU
     };
 #ifdef EW_UNIFIED_ARCADE
     static const Emulator generic_arcade = {NULL, NULL, ".zip", NULL, "街机游戏需要 ZIP 文件",
@@ -1321,7 +1348,9 @@ static void launch_game(const Game *g) {
         return;
     }
     const char *ext = strrchr(g->path,'.');
-    if (!ext || (strcasecmp(ext,emu->ext) && (!emu->alt_ext || strcasecmp(ext,emu->alt_ext)))) {
+    const EwConsole *extra=ew_console_for_system(g->system);
+    if (extra ? ew_console_for_path(g->path)!=extra :
+        (!ext || (strcasecmp(ext,emu->ext) && (!emu->alt_ext || strcasecmp(ext,emu->alt_ext))))) {
         launch_error = emu->format_error;
         checkpoint("LAUNCH_FAIL", "unsupported ROM extension");
         return;
@@ -1340,7 +1369,8 @@ static void launch_game(const Game *g) {
     snprintf(folder,sizeof(folder),ROM_ROOT "%s",g->path);
     FILE *rom = fopen(folder,"rb");
     unsigned char header[4];
-    const size_t read = rom ? fread(header, 1, is_arcade ? sizeof(header) : 1, rom) : 0;
+    const bool zipped = is_arcade || (extra && ext && !strcasecmp(ext,".zip"));
+    const size_t read = rom ? fread(header, 1, zipped ? sizeof(header) : 1, rom) : 0;
     const bool found = read != 0;
     if (rom) fclose(rom);
     if (!found) {
@@ -1349,7 +1379,7 @@ static void launch_game(const Game *g) {
         return;
     }
 
-    if (is_arcade && (read != sizeof(header) || memcmp(header,"PK\003\004",sizeof(header)))) {
+    if (zipped && (read != sizeof(header) || memcmp(header,"PK\003\004",sizeof(header)))) {
         launch_error = "文件不是可读的 ZIP";
         checkpoint("LAUNCH_FAIL", "invalid arcade ZIP header");
         return;
@@ -1363,7 +1393,7 @@ static void launch_game(const Game *g) {
         return;
     }
     *base++ = 0;
-    if (!is_arcade && !unambiguous_rom(folder, base)) {
+    if (!is_arcade && !extra && !unambiguous_rom(folder, base)) {
         launch_error = "游戏文件名重复或相似";
         checkpoint("LAUNCH_FAIL", "directory could not confirm unique ROM name");
         return;
@@ -1373,7 +1403,7 @@ static void launch_game(const Game *g) {
     const bool overridden = scope != LAUNCH_DEFAULT;
     const char *boot = overridden ? selected_launcher.dol : route ? route->dol : emu->dol;
     if (!boot) return;
-    const enum LaunchMode mode = overridden ? selected_launcher.mode : LAUNCH_SPLIT;
+    const enum LaunchMode mode = overridden ? selected_launcher.mode : (extra && extra->full_path ? LAUNCH_PATH : LAUNCH_SPLIT);
     char full_path[544];
     snprintf(full_path, sizeof(full_path), ROM_ROOT "%s", g->path);
     const char *args[] = {boot, mode == LAUNCH_SPLIT ? folder : full_path, base, NULL};
@@ -1587,17 +1617,21 @@ static void draw_scan_settings(void) {
         const char *const names[] = {"FC", "SFC", "GBA", "PGM", "彩京", "MAME"
 #ifdef EW_UNIFIED_ARCADE
             , "CPS", "Neo Geo"
+#define EW_SCAN_NAME(i,f,e,m) , #i
+            EW_CONSOLE_PLATFORMS(EW_SCAN_NAME)
+#undef EW_SCAN_NAME
 #endif
         };
         label(53, 301, "已识别 ROM", 16, colors[MUTED], 130);
         char total[88];
         for (int i = 0; i < SCAN_SYSTEMS; ++i) {
-            const int w = 535 / SCAN_SYSTEMS;
-            const int x = 53 + i * w;
-            const bool active = scan_running && scan_counts.current == i;
-            box(x, 326, w - 4, 45, colors[active ? FOCUS : PANEL]);
-            snprintf(total, sizeof(total), "%s  %zu", names[i], scan_counts.found[i]);
-            label(x + 4, 337, total, 14, colors[active ? EDGE : LIGHT], (unsigned)(w - 8));
+            const int columns=SCAN_SYSTEMS>10?10:SCAN_SYSTEMS;
+            const int w=535/columns, x=53+(i%columns)*w;
+            const int y=323+(i/columns)*25;
+            const bool active=scan_running && scan_counts.current==i;
+            box(x,y,w-3,24,colors[active?FOCUS:PANEL]);
+            snprintf(total,sizeof(total),"%s %zu",names[i],scan_counts.found[i]);
+            label(x+2,y+5,total,11,colors[active?EDGE:LIGHT],(unsigned)(w-5));
         }
         snprintf(total, sizeof(total), "已检查 %zu 项%s", scan_counts.entries,
                  scan_running ? "，正在扫描..." : "");
@@ -1815,7 +1849,7 @@ static void draw_settings(void) {
             }
         }
         if (theme_note) label(62, 354, theme_note, 17, colors[EDGE], 509);
-        else label(62, 354, current_theme == THEME_GALLERY ? "已启用 9 机种重绘图标与专属配色" :
+        else label(62, 354, current_theme == THEME_GALLERY ? "已启用机种图标与专属配色" :
                    "按 A 立即切换并保存主题偏好", 16, colors[MUTED], 509);
         label(48, 426, "上下 选择    A 应用    B 返回", 17, colors[LIGHT], 544);
     } else if (settings_view == SETTINGS_INPUT) {
@@ -2011,6 +2045,9 @@ static void draw(void) {
     static const char *const tabs[] = {"全部", "FC", "SFC", "GBA", "PGM", "彩京", "MAME街机"
 #ifdef EW_UNIFIED_ARCADE
         , "CPS街机", "Neo Geo"
+#define EW_TAB_LABEL(i,f,e,m) , #i
+        EW_CONSOLE_PLATFORMS(EW_TAB_LABEL)
+#undef EW_TAB_LABEL
 #endif
     };
 #ifdef EW_UNIFIED_ARCADE
@@ -2028,10 +2065,12 @@ static void draw(void) {
             label(272, 41, tabs[system_idx], 16, colors[LIGHT], 122);
         }
     }
-    static const int tab_w[sizeof(tabs) / sizeof(*tabs)] = {48, 42, 46, 48, 50, 50, 82, 74, 84};
+    static const int tab_w[] = {48, 42, 46, 48, 50, 50, 82, 74, 84};
     int tab_x = 38;
-    for (size_t i = 0; i < sizeof(tabs) / sizeof(*tabs); ++i) {
-        const int w = tab_w[i];
+    const size_t first_tab=(system_idx/9)*9;
+    const size_t last_tab=first_tab+9;
+    for (size_t i=first_tab; i<sizeof(tabs)/sizeof(*tabs) && i<last_tab; ++i) {
+        const int w = i<sizeof(tab_w)/sizeof(*tab_w)?tab_w[i]:60;
         const bool active = i == system_idx;
         box(tab_x, 89, w, 33, active ? colors[FOCUS] : (backdrop ? alpha_color(colors[PANEL], 0xc8u) : colors[PANEL]));
         GRRLIB_Rectangle(tab_x, 89, w, 33, alpha_color(active ? colors[EDGE] : colors[LIGHT], active ? 0x90u : 0x22u), false);
@@ -2070,7 +2109,9 @@ static void draw(void) {
     label(current_theme == THEME_RACK ? 448 : 421, 94, buf, 17, colors[MUTED], current_theme == THEME_RACK ? 154 : 174);
 #endif
 
-    const int top = 131, left = 38, split = 387, right = 602;
+    const int top = 131, left = 38, right = 602;
+    // Keep the cover size; give the unused horizontal space to the list.
+    const int split = right - (int)(COVER_W * 1.25f * (widescreen ? 0.75f : 1.0f)) - 12;
     const int bottom = typing ? 263 : 412;
     const Game *g = NULL;
     if (matches) {
@@ -2107,6 +2148,7 @@ static void draw(void) {
         const size_t start = typing ? selection / rows * rows : list_top;
         const int step = typing ? 39 : 44;
         const int list_w = split - left - 18;
+        const unsigned title_w = split - left - 101;
         for (size_t r = 0; r < rows && start + r < matches; ++r) {
             const size_t i = start + r;
             const Game *row = &catalogue.games[results[i]];
@@ -2119,8 +2161,8 @@ static void draw(void) {
             } else if (r % 2 == 1) {
                 box(left + 4, y, list_w, step - 4, 0xffffff09u);
             }
-            if (i == selection && !typing) selected_title(left + 15, y + 6, row->title, 248);
-            else title_label(left + 15, y + 6, row->title, 21, colors[LIGHT], 248);
+            if (i == selection && !typing) selected_title(left + 15, y + 6, row->title, title_w);
+            else title_label(left + 15, y + 6, row->title, 21, colors[LIGHT], title_w);
             const RomStatus status = display_status(row);
             if (user_list_has(&favorites, row->path)) {
                 const int fx = split - 78, fy = y + 14;
@@ -2155,18 +2197,8 @@ static void draw(void) {
     }
 
     if (g) {
-        draw_cover(g, (split + right) / 2, top + (typing ? 10 : 13), typing);
-        if (!typing) {
-            title_label(split + 15, 364, g->title, 19, colors[LIGHT], right - split - 30);
-            const RomStatus status = display_status(g);
-            if (status) {
-                snprintf(buf, sizeof(buf), "%s%s", rom_status_label(status),
-                         arcade_marks_get(&arcade_marks, g->path) ? "  手动" : "");
-                label(split + 15, 386, buf, 15, rom_status_color(status), right - split - 30);
-            }
-            else if (*g->edition) label(split + 15, 386, g->edition, 15, colors[MUTED], right - split - 30);
-        }
-    } else label(split + 15, top + 27, "封面预览", 18, colors[MUTED], 181);
+        draw_cover(g, (split + right) / 2, top + 10, typing);
+    } else label(split + 10, top + 27, "封面预览", 18, colors[MUTED], right - split - 20);
 
     if (typing) {
         for (size_t i = 0; i < sizeof(keyboard) - 1; ++i) {
@@ -2185,7 +2217,8 @@ static void draw(void) {
             : "上下 逐项    左右 翻页    A 资料    B 搜索    +/- 平台    HOME 退出";
         label(38, 434, help, 17, colors[LIGHT], 564);
         if (details && arcade_editable(g)) {
-            label(38, 454, "2 / Y 修改街机状态", 14, colors[EDGE], 330);
+            snprintf(buf, sizeof(buf), "2 / Y 修改街机状态  %s", rom_status_label(display_status(g)));
+            label(38, 454, buf, 14, colors[EDGE], 330);
         } else if (!details) {
             char note[96];
             snprintf(note, sizeof(note), "1 / X 收藏    列表：%s", filter_names[view_filter]);

@@ -20,6 +20,18 @@ SYSTEM_KEYS = (
     "mame",
     "cps",
     "neogeo",
+    "md",
+    "pce",
+    "sms",
+    "gg",
+    "gb",
+    "gbc",
+    "s32x",
+    "ngp",
+    "lynx",
+    "ws",
+    "vb",
+    "fds",
 )
 
 # Final output dimensions (must be multiples of 4 for GX RGBA8).
@@ -549,6 +561,126 @@ def _draw_neogeo() -> Image.Image:
     return _add_drop_shadow(c, radius=7, alpha=125)
 
 
+# Console expansion: same 4x geometry, bevels and texture size as the original set.
+def _draw_console(key: str) -> Image.Image:
+    c = Image.new("RGBA", (W, H))
+    d = ImageDraw.Draw(c)
+    def body(box, top, bottom, rim, radius=22):
+        _fill_grad_shape(c, lambda dd, fill, width=0: dd.rounded_rectangle(
+            box, radius, fill=None if width else fill, outline=fill if width else None, width=width),
+            _hex(top), _hex(bottom), _hex(rim), 4)
+    def rect(box, color, radius=5, outline=None, width=3):
+        d.rounded_rectangle(box, radius, fill=_hex(color), outline=_hex(outline) if outline else None, width=width)
+    def ellipse(box, color, outline=None, width=3):
+        d.ellipse(box, fill=_hex(color), outline=_hex(outline) if outline else None, width=width)
+    def screen(box, color, rim="#202532"):
+        rect(box, rim, 12)
+        x,y,x2,y2=box
+        rect((x+9,y+9,x2-9,y2-9), color, 5)
+        d.line((x+16,y+14,x2-18,y+14), fill=_hex("#FFFFFF",85), width=4)
+    def pad(x,y,arm=23):
+        _dpad(d,x,y,arm, max(13,arm//2), "#292D3B","#858C9C","#171A24")
+    def button(x,y,r,col,hi="#E4E8F5"):
+        _gloss_button(d,x,y,r,col,hi)
+    def vent(x,y,count=5):
+        for i in range(count):
+            rect((x+i*8,y,x+i*8+3,y+18),"#20232D",1)
+    if key == "md":
+        # Mega Drive model 1: black circular cartridge deck, red power LED.
+        body((89,38,423,164),"#454B59","#151820","#999DA9",20)
+        ellipse((177,45,342,157),"#171A23","#697282",5)
+        ellipse((202,60,317,142),"#313744","#12151D")
+        rect((209,80,310,92),"#10131A",3)
+        d.arc((190,48,330,154),195,340,fill=_hex("#B2BAC7"),width=5)
+        rect((105,117,151,141),"#1C202B",5); button(381,128,9,"#D82B46","#FFA6A6")
+        rect((105,57,154,65),"#D54551",3)
+    elif key == "pce":
+        # Cream PC Engine with HuCard slot and simple red accent.
+        body((114,34,398,166),"#F0EADB","#B4B8B8","#FAF8EE",18)
+        rect((148,56,363,121),"#D7D5CB",10,"#9FA3A6")
+        rect((167,75,344,92),"#303641",4)
+        rect((166,102,290,109),"#B93841",3)
+        rect((155,132,209,145),"#565C68",4)
+        button(362,139,8,"#D23C4D")
+    elif key == "sms":
+        body((91,39,421,164),"#3E4149","#171920","#666E7B",10)
+        rect((113,54,399,103),"#202630",5)
+        rect((161,64,350,80),"#0E1119",2)
+        d.line((105,104,407,104),fill=_hex("#DD3D40"),width=7)
+        for i in range(5): d.line((116+i*17,115,116+i*17,145),fill=_hex("#5D6572"),width=3)
+        rect((288,126,343,144),"#6E7481",4); button(371,135,8,"#DA3941")
+    elif key in ("gg","lynx","ngp","ws"):
+        # Four distinct landscape handheld shells.
+        specs={
+            "gg":("#4C515A","#222634","#898F9C","#5F8865","#A8475E"),
+            "lynx":("#565651","#30322D","#C4BCA0","#6D9B79","#D8783A"),
+            "ngp":("#D4D6D5","#929EAC","#F1F3E6","#75938E","#37759B"),
+            "ws":("#EAF1F1","#9DAEC0","#E5F7FF","#738D9C","#4D83B0"),
+        }
+        top,bottom,rim,display,accent=specs[key]
+        bounds=(56,29,456,168) if key=="lynx" else (78,34,434,162)
+        body(bounds,top,bottom,rim,27 if key in ("gg","ngp") else 14)
+        screen((176,47,336,143),display)
+        if key=="ngp":
+            ellipse((100,78,154,132),"#2C343F","#67717B")
+            ellipse((111,89,143,121),"#151B22","#8D97A1")
+            button(366,111,13,accent); button(399,89,13,accent)
+        elif key=="ws":
+            for bx,by in ((117,80),(99,98),(135,98),(117,116),(395,80),(377,98),(413,98),(395,116)):
+                button(bx,by,8,"#485A72")
+            rect((233,145,279,153),"#536A82",2)
+        else:
+            pad(116,105,24)
+            button(368,111,13,accent); button(402,91,13,accent)
+            vent(358,136,6)
+        if key=="lynx":
+            rect((76,43,151,54),"#C87B3E",4); rect((360,43,435,54),"#C87B3E",4)
+        elif key=="gg":
+            rect((90,46,146,52),"#87AACD",3); rect((366,46,419,52),"#C64664",3)
+    elif key in ("gb","gbc"):
+        # Portrait Game Boy bodies, with classic monochrome vs colorful shell.
+        is_color=key=="gbc"
+        body((190,13,322,176),"#8168C0" if is_color else "#E2DCD2",
+             "#49398F" if is_color else "#A5A49F","#BFA4F6" if is_color else "#F3F0DF",15)
+        screen((202,25,310,103),"#92B9A0" if is_color else "#9DA853","#444253" if is_color else "#6D687D")
+        pad(222,126,16)
+        button(278,131,10,"#E4DCEF" if is_color else "#8E2A5B")
+        button(300,117,10,"#E4DCEF" if is_color else "#8E2A5B")
+        rect((240,150,254,155),"#454651",2); rect((259,150,273,155),"#454651",2)
+        for i in range(4): d.line((290+i*5,148,300+i*5,163),fill=_hex("#5F5C67"),width=2)
+    elif key=="s32x":
+        # Mushroom-shaped 32X expansion mounted on a black base.
+        body((100,104,412,164),"#464A54","#171A22","#777E8A",14)
+        d.polygon([(150,115),(163,80),(129,65),(149,30),(363,30),(383,65),(349,80),(362,115)],fill=_hex("#232936"),outline=_hex("#8E98A8"),width=4)
+        rect((153,37,359,73),"#393E4B",10)
+        rect((182,47,330,57),"#11151F",3)
+        rect((204,90,308,97),"#C6A153",3)
+        button(381,142,7,"#D93746")
+    elif key=="vb":
+        # Red Virtual Boy visor on a black stand.
+        rect((246,117,266,160),"#343945",4)
+        d.polygon([(256,145),(177,173),(335,173)],fill=_hex("#252B38"),outline=_hex("#656D7D"),width=4)
+        body((119,28,393,132),"#EE4651","#8D1E36","#FD8C91",25)
+        rect((137,47,375,117),"#232531",21)
+        for x in (152,266):
+            ellipse((x,58,x+94,106),"#170F1B","#AB3447",5)
+            ellipse((x+22,69,x+72,96),"#462437","#DF4D59",3)
+        rect((242,34,270,43),"#FCA8AA",3)
+    elif key=="fds":
+        # Famicom Disk System: red drive, black floppy loading slot, gold disk.
+        body((100,68,412,166),"#D55055","#7C202E","#F68B86",16)
+        rect((118,91,394,147),"#232735",8)
+        rect((138,101,344,116),"#0D1019",4)
+        button(369,131,10,"#EBC15F")
+        rect((190,16,322,80),"#ECCB6C",5,"#FFF1BF")
+        rect((214,20,298,43),"#333841",3)
+        rect((204,49,309,70),"#FEF0C6",3)
+        rect((223,55,289,60),"#D77A46",2)
+    else:
+        raise KeyError(key)
+    return _add_drop_shadow(c, radius=7, alpha=125)
+
+
 _RENDERERS = {
     "base": _draw_base,
     "nes": _draw_nes,
@@ -559,6 +691,7 @@ _RENDERERS = {
     "mame": _draw_mame,
     "cps": _draw_cps,
     "neogeo": _draw_neogeo,
+    **{key: (lambda key=key: _draw_console(key)) for key in SYSTEM_KEYS[9:]},
 }
 
 

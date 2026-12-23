@@ -41,6 +41,18 @@ PALETTES = {
     "mame":   ("#0E1526", "#182442", "#22427A", "#FFD466", "#F6F9FF", "#B9C9E3", "#2A60B8", "#7A5218", "MAME 街机"),
     "cps":    ("#0F1528", "#192344", "#273E80", "#7BB6FF", "#F4F8FF", "#BACAE6", "#265CD1", "#9C2F42", "CPS 街机"),
     "neogeo": ("#15141A", "#22202A", "#4A3B22", "#F2CC72", "#FFFBF0", "#CFC6B2", "#A87E29", "#302D3E", "Neo Geo"),
+    'md': ('#141822', '#252B38', '#3C4358', '#F48792', '#F5F7FF', '#C6CDDD', '#5C668D', '#AA3548', 'Mega Drive'),
+    'pce': ('#171B20', '#2D3239', '#48494B', '#F0C6A0', '#FFF9F1', '#DAD0C4', '#948477', '#B7464B', 'PC Engine'),
+    'sms': ('#1C141A', '#30252E', '#54313C', '#FF8E91', '#FFF5F5', '#D9C6CE', '#8F3948', '#3B5264', 'Master System'),
+    'gg': ('#121B20', '#26323B', '#315259', '#85D7C4', '#F2FCFA', '#B9D5D0', '#377D7A', '#4C487D', 'Game Gear'),
+    'gb': ('#1C2119', '#30392A', '#46553B', '#CFD99A', '#F8F9E6', '#C8D0B4', '#728A4C', '#66536D', 'Game Boy'),
+    'gbc': ('#1D162B', '#322444', '#514071', '#C0A7FF', '#FAF4FF', '#D4C5E9', '#7953BC', '#397F83', 'Game Boy Color'),
+    's32x': ('#16191F', '#292E37', '#4C4237', '#F2CB7E', '#FFF8EB', '#D9CDAC', '#99743F', '#35576E', 'Sega 32X'),
+    'ngp': ('#17202A', '#2B3844', '#344F66', '#9DD7FE', '#F1F8FF', '#C4D7E8', '#457FAD', '#7B6C48', 'Neo Geo Pocket'),
+    'lynx': ('#201B17', '#342B24', '#584433', '#F8B77C', '#FFF4E8', '#DDCABB', '#AD693D', '#4D7867', 'Atari Lynx'),
+    'ws': ('#152025', '#283943', '#355468', '#A7E4F5', '#F1FCFF', '#C2D8E0', '#427991', '#5956A3', 'WonderSwan'),
+    'vb': ('#210F19', '#361D2B', '#612D40', '#FF8C9F', '#FFF1F4', '#E0BFC9', '#AC344F', '#553052', 'Virtual Boy'),
+    'fds': ('#221818', '#362927', '#5D3437', '#FFCB79', '#FFF5E9', '#DFC9BC', '#A94D43', '#8B6431', 'Famicom Disk'),
 }
 
 
@@ -124,12 +136,12 @@ def build_ewt(key: str) -> tuple[bytes, Image.Image]:
 
 
 def _build_sheet(out: Path, cards: list[tuple[str, Image.Image, Image.Image]]) -> Path:
-    """Create a 3x3 overview contact sheet for quick visual QA."""
+    """Create a multi-row overview contact sheet for quick visual QA."""
     cw, ch = 320, 160
     pad = 16
-    sheet = Image.new("RGBA", (cw * 3 + pad * 4, ch * 3 + pad * 4 + 44), (10, 14, 22, 255))
+    sheet = Image.new("RGBA", (cw * 3 + pad * 4, ch * math.ceil(len(cards)/3) + pad * (math.ceil(len(cards)/3)+1) + 44), (10, 14, 22, 255))
     d = ImageDraw.Draw(sheet)
-    d.text((pad, 14), "Emulation Wii  -  Classic Gallery Theme (9 Original Platform Icons)", fill=(235, 245, 255, 255))
+    d.text((pad, 14), f"Emulation Wii  -  Classic Gallery Theme ({len(cards)} Original Platform Icons)", fill=(235, 245, 255, 255))
     for i, (key, bg, logo) in enumerate(cards):
         col, row = i % 3, i // 3
         x0 = pad + col * (cw + pad)
