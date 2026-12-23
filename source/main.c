@@ -23,6 +23,7 @@
 #include "text_fit.h"
 #include "diag.h"
 #include "chain.h"
+#include "user_lists.h"
 #ifdef EW_CHANNEL_SCAN_TEST
 #include "channel_candidates.h"
 #include <malloc.h>
@@ -72,6 +73,12 @@
 #define ARCADE_MARK_FILE DATA_DIR "arcade-status.tsv"
 #define ARCADE_MARK_TEMP DATA_DIR "arcade-status.tmp"
 #define ARCADE_MARK_BACKUP DATA_DIR "arcade-status.bak"
+#define FAV_FILE DATA_DIR "favorites.tsv"
+#define FAV_TEMP DATA_DIR "favorites.tmp"
+#define FAV_BACKUP DATA_DIR "favorites.bak"
+#define RECENT_FILE DATA_DIR "recent.tsv"
+#define RECENT_TEMP DATA_DIR "recent.tmp"
+#define RECENT_BACKUP DATA_DIR "recent.bak"
 #ifdef EW_UNIFIED_ARCADE
 #define SCAN_CACHE DATA_DIR "scan-cache-v2.tsv"
 #define SCAN_CACHE_PREV DATA_DIR "scan-cache-v2.bak"
@@ -178,7 +185,11 @@ static unsigned char *custom_font;
 static Diag debug_log;
 static bool sd_mounted, via_entry;
 static bool scan_menu, scan_auto = true;
-enum { SETTINGS_CLOSED, SETTINGS_INDEX, SETTINGS_THEME, SETTINGS_ABOUT, SETTINGS_INPUT, SETTINGS_MEDIA };
+enum { SETTINGS_CLOSED, SETTINGS_INDEX, SETTINGS_THEME, SETTINGS_ABOUT, SETTINGS_INPUT, SETTINGS_MEDIA, SETTINGS_FILTER };
+enum { FILTER_ALL, FILTER_FAV, FILTER_RECENT, FILTER_PLAYABLE, FILTER_COUNT };
+static const char *const filter_names[FILTER_COUNT] = {"全部游戏", "我的收藏", "最近游玩", "仅看可玩"};
+static unsigned view_filter, filter_row;
+static UserList favorites = {.limit = 500}, recent_list = {.limit = 30};
 static unsigned settings_view, settings_page, settings_row, theme_row;
 static const char *theme_note;
 static u32 input_test_held;
@@ -640,6 +651,8 @@ static bool load_catalogue(void) {
         if (arcade_marks_load(&arcade_marks, ARCADE_MARK_FILE, ARCADE_MARK_BACKUP))
             checkpoint("MARK", "loaded overrides");
         launcher_config = (char *)read_asset(DATA_DIR "emulators.cfg", 16384, &len);
+        if (user_list_load(&favorites, FAV_FILE, FAV_BACKUP)) checkpoint("LISTS", "favorites loaded");
+        if (user_list_load(&recent_list, RECENT_FILE, RECENT_BACKUP)) checkpoint("LISTS", "recent loaded");
         FILE *manual = fopen(SCAN_MANUAL, "rb");
         if (manual) { fclose(manual); scan_auto = false; }
         bool cached = !scan_auto && (read_cached_list(&catalogue, SCAN_CACHE) ||
@@ -957,10 +970,52 @@ static void draw_info(void) {
     }
 }
 
+static size_t apply_view_filter(size_t count) {
+    if (view_filter == FILTER_ALL) return count;
+    size_t kept = 0;
+    if (view_filter == FILTER_RECENT) {
+        /* Newest launch first; only games still in the current result set. */
+        size_t *ordered = malloc((count ? count : 1) * sizeof(*ordered));
+        if (!ordered) return count;
+        for (size_t r = 0; r < recent_list.count; ++r)
+            for (size_t i = 0; i < count; ++i)
+                if (!strcmp(catalogue.games[results[i]].path, recent_list.paths[r])) {
+                    ordered[kept++] = results[i];
+                    break;
+                }
+        memcpy(results, ordered, kept * sizeof(*ordered));
+        free(ordered);
+        return kept;
+    }
+    for (size_t i = 0; i < count; ++i) {
+        const Game *g = &catalogue.games[results[i]];
+        const bool keep = view_filter == FILTER_FAV ? user_list_has(&favorites, g->path) :
+                          display_status(g) == ROM_WII_OK;
+        if (keep) results[kept++] = results[i];
+    }
+    return kept;
+}
+
 static void refresh(void) {
-    matches = catalog_search(&catalogue, query, systems[system_idx], results);
+    matches = apply_view_filter(catalog_search(&catalogue, query, systems[system_idx], results));
     selection = list_top = 0;
     details = false;
+}
+
+static void toggle_favorite(void) {
+    if (!matches || !sd_mounted || sample_mode) return;
+    const char *path = catalogue.games[results[selection]].path;
+    if (!user_list_toggle(&favorites, path, FAV_FILE, FAV_TEMP, FAV_BACKUP)) {
+        checkpoint("LISTS", "favorite save failed");
+        return;
+    }
+    checkpoint("LISTS", user_list_has(&favorites, path) ? "favorite added" : "favorite removed");
+    if (view_filter == FILTER_FAV) {
+        const size_t keep = selection;
+        refresh();
+        selection = matches ? (keep < matches ? keep : matches - 1) : 0;
+        list_top = selection >= ROWS ? selection - ROWS + 1 : 0;
+    }
 }
 
 static u32 alpha_color(u32 color, u8 alpha) {
@@ -1370,6 +1425,9 @@ static void launch_game(const Game *g) {
     (void)save_selection(g);
 #endif
     checkpoint("HANDOFF", emu->handoff);
+    if (sd_mounted && !sample_mode &&
+        !user_list_touch(&recent_list, g->path, RECENT_FILE, RECENT_TEMP, RECENT_BACKUP))
+        checkpoint("LISTS", "recent save failed");
     WPAD_Shutdown();
     GRRLIB_Exit();
     fatUnmount("sd:");
@@ -1705,7 +1763,8 @@ static void draw_settings(void) {
     const char *title = settings_view == SETTINGS_THEME ? "主题" :
         settings_view == SETTINGS_ABOUT ? "关于" :
         settings_view == SETTINGS_INPUT ? "手柄设置" :
-        settings_view == SETTINGS_MEDIA ? "封面管理" : "设置";
+        settings_view == SETTINGS_MEDIA ? "封面管理" :
+        settings_view == SETTINGS_FILTER ? "游戏列表" : "设置";
     box(42, 40, 4, 35, colors[EDGE]);
     label(56, 38, title, 29, colors[LIGHT], 450);
     draw_panel(42, 104, 556, 291);
@@ -1721,13 +1780,15 @@ static void draw_settings(void) {
             "选择频道及开关",
 #endif
             "Emulation Wii"};
-        unsigned count = settings_page ? 2 : SETTINGS_MAIN_COUNT;
+        unsigned count = settings_page ? 3 : SETTINGS_MAIN_COUNT;
         for (unsigned i = 0; i < count; ++i) {
             int y = 119 + i * 64;
             if (i == settings_row) { box(52, y, 536, 53, colors[FOCUS]); box(52, y, 4, 53, colors[EDGE]); }
-            label(68, y + 11, settings_page ? (i ? "封面管理" : "手柄设置") : names[i],
+            static const char *const page2_names[] = {"手柄设置", "封面管理", "游戏列表"};
+            static const char *const page2_hints[] = {"按键与测试", "只读检测封面", "收藏、最近、筛选"};
+            label(68, y + 11, settings_page ? page2_names[i] : names[i],
                   23, colors[LIGHT], 253);
-            label(350, y + 13, settings_page ? (i ? "只读检测封面" : "按键与测试") : values[i], 17, colors[MUTED], 221);
+            label(350, y + 13, settings_page ? page2_hints[i] : values[i], 17, colors[MUTED], 221);
         }
         label(48, 426, "上下 选择    左右 翻页    A 打开    B 返回", 17, colors[LIGHT], 544);
     } else if (settings_view == SETTINGS_THEME) {
@@ -1775,6 +1836,21 @@ static void draw_settings(void) {
                  (input_test_held & KEY_CLEAR) ? "1 / X" : (input_test_held & KEY_DELETE) ? "2 / Y" : "无");
         label(64, 354, line, 17, colors[EDGE], 500);
         label(48, 426, "任意按键测试    B / HOME 返回", 17, colors[LIGHT], 544);
+    } else if (settings_view == SETTINGS_FILTER) {
+        for (unsigned i = 0; i < FILTER_COUNT; ++i) {
+            int y = 116 + (int)i * 62;
+            if (i == filter_row) { box(52, y, 536, 52, colors[FOCUS]); box(52, y, 4, 52, colors[EDGE]); }
+            label(68, y + 12, filter_names[i], 23, colors[LIGHT], 260);
+            if (i == view_filter) {
+                box(474, y + 13, 86, 26, alpha_color(colors[EDGE], 0x38u));
+                GRRLIB_Rectangle(474, y + 13, 86, 26, colors[EDGE], false);
+                label(488, y + 17, "使用中", 16, colors[EDGE], 64);
+            }
+        }
+        char line[96];
+        snprintf(line, sizeof(line), "收藏 %u 款    最近 %u 款", (unsigned)favorites.count, (unsigned)recent_list.count);
+        label(62, 366, line, 16, colors[MUTED], 509);
+        label(48, 426, "上下 选择    A 应用    B 返回", 17, colors[LIGHT], 544);
     } else if (settings_view == SETTINGS_MEDIA) {
         char line[160];
         snprintf(line, sizeof(line), "当前主题：%s", theme_names[current_theme]);
@@ -1814,6 +1890,18 @@ static void handle_settings(u32 b) {
         if (b & (KEY_B | KEY_HOME)) settings_view = SETTINGS_INDEX;
         return;
     }
+    if (settings_view == SETTINGS_FILTER) {
+        if (b & (KEY_B | KEY_HOME)) settings_view = SETTINGS_INDEX;
+        else if ((b & KEY_UP) && filter_row) --filter_row;
+        else if ((b & KEY_DOWN) && filter_row + 1 < FILTER_COUNT) ++filter_row;
+        else if (b & KEY_A) {
+            view_filter = filter_row;
+            refresh();
+            settings_view = SETTINGS_CLOSED;
+            checkpoint("FILTER", filter_names[view_filter]);
+        }
+        return;
+    }
     if (settings_view == SETTINGS_MEDIA) {
         if (b & (KEY_B | KEY_HOME)) settings_view = SETTINGS_INDEX;
         else if (b & KEY_A) audit_media_covers();
@@ -1838,17 +1926,21 @@ static void handle_settings(u32 b) {
                 checkpoint("SETTINGS", page ? "page 2" : "page 1");
             }
         } else if ((b & KEY_UP) && settings_row) --settings_row;
-        else if ((b & KEY_DOWN) && settings_row + 1 < (settings_page ? 2 : SETTINGS_MAIN_COUNT)) ++settings_row;
+        else if ((b & KEY_DOWN) && settings_row + 1 < (settings_page ? 3 : SETTINGS_MAIN_COUNT)) ++settings_row;
         else if (b & KEY_A) {
             if (settings_page) {
                 if (settings_row == 0) {
                     input_test_held = 0;
                     settings_view = SETTINGS_INPUT;
                     checkpoint("SETTINGS", "input test");
-                } else {
+                } else if (settings_row == 1) {
                     media_scanned = false;
                     settings_view = SETTINGS_MEDIA;
                     checkpoint("SETTINGS", "media audit");
+                } else {
+                    filter_row = view_filter;
+                    settings_view = SETTINGS_FILTER;
+                    checkpoint("SETTINGS", "list filter");
                 }
             } else switch (settings_row) {
             case SET_THEME:
@@ -1909,17 +2001,17 @@ static void draw(void) {
     };
 #ifdef EW_UNIFIED_ARCADE
     if (!typing && !details && current_theme != THEME_DEFAULT && !fallback_warning) {
-        box(254, 31, 174, 40, backdrop ? alpha_color(colors[PANEL], 0xdau) : colors[PANEL]);
-        GRRLIB_Rectangle(254, 31, 174, 40, alpha_color(colors[EDGE], 0x68u), false);
-        box(254, 31, 4, 40, colors[EDGE]);
+        box(226, 31, 174, 40, backdrop ? alpha_color(colors[PANEL], 0xdau) : colors[PANEL]);
+        GRRLIB_Rectangle(226, 31, 174, 40, alpha_color(colors[EDGE], 0x68u), false);
+        box(226, 31, 4, 40, colors[EDGE]);
         if (theme_logo) {
             const int lw = widescreen ? 76 : 100;
             const int lh = 36;
-            draw_art(theme_logo, 260 + (102 - lw) / 2, 33, lw, lh);
-            label(364, 43, tabs[system_idx], 13, colors[LIGHT], 60);
+            draw_art(theme_logo, 232 + (102 - lw) / 2, 33, lw, lh);
+            label(336, 43, tabs[system_idx], 13, colors[LIGHT], 60);
         } else {
-            platform_icon(system_idx, 268, 39, 1, colors[EDGE], colors[PANEL]);
-            label(300, 41, tabs[system_idx], 16, colors[LIGHT], 122);
+            platform_icon(system_idx, 240, 39, 1, colors[EDGE], colors[PANEL]);
+            label(272, 41, tabs[system_idx], 16, colors[LIGHT], 122);
         }
     }
     static const int tab_w[sizeof(tabs) / sizeof(*tabs)] = {48, 42, 46, 48, 50, 50, 82, 74, 84};
@@ -1958,7 +2050,7 @@ static void draw(void) {
     else if (matches) snprintf(buf, sizeof(buf), "%u / %u", (unsigned)(selection + 1), (unsigned)matches);
     else snprintf(buf, sizeof(buf), "0 / 0");
 #ifdef EW_UNIFIED_ARCADE
-    if (!typing && !details) label(434, 43, buf, 14, colors[MUTED], 50);
+    if (!typing && !details) label(406, 43, buf, 14, colors[MUTED], 78);
     else label(404, 62, buf, 13, colors[MUTED], 198);
 #else
     label(current_theme == THEME_RACK ? 448 : 421, 94, buf, 17, colors[MUTED], current_theme == THEME_RACK ? 154 : 174);
@@ -2016,6 +2108,12 @@ static void draw(void) {
             if (i == selection && !typing) selected_title(left + 15, y + 6, row->title, 248);
             else title_label(left + 15, y + 6, row->title, 21, colors[LIGHT], 248);
             const RomStatus status = display_status(row);
+            if (user_list_has(&favorites, row->path)) {
+                const int fx = split - 78, fy = y + 14;
+                box(fx + 3, fy, 2, 10, 0xffd24aff);
+                box(fx + 1, fy + 2, 6, 6, 0xffd24aff);
+                box(fx, fy + 4, 8, 2, 0xffd24aff);
+            }
             if (status) {
                 const u32 sc = rom_status_color(status);
                 box(split - 69, y + 9, 50, 20, alpha_color(sc, 0x2au));
@@ -2035,7 +2133,10 @@ static void draw(void) {
         }
         if (!g) {
             label(53, 152, "没有找到游戏", 21, colors[LIGHT], 305);
-            label(53, 186, "试试拼音或首字母", 17, colors[MUTED], 305);
+            label(53, 186, view_filter == FILTER_FAV ? "还没有收藏，选中游戏按 1 / X 添加" :
+                  view_filter == FILTER_RECENT ? "启动过的游戏会出现在这里" :
+                  view_filter == FILTER_PLAYABLE ? "这里没有标记为可玩的游戏" : "试试拼音或首字母",
+                  17, colors[MUTED], 305);
         }
     }
 
@@ -2071,6 +2172,10 @@ static void draw(void) {
         label(38, 434, help, 17, colors[LIGHT], 564);
         if (details && arcade_editable(g)) {
             label(38, 454, "2 / Y 修改街机状态", 14, colors[EDGE], 330);
+        } else if (!details) {
+            char note[96];
+            snprintf(note, sizeof(note), "1 / X 收藏    列表：%s", filter_names[view_filter]);
+            label(38, 454, note, 14, view_filter ? colors[EDGE] : colors[MUTED], 330);
         }
     }
     GRRLIB_Render();
@@ -2291,6 +2396,7 @@ int main(int argc, char **argv) {
                 }
             }
         } else if (b & KEY_B) typing = true;
+        else if ((b & KEY_CLEAR) && matches) toggle_favorite();
         else if (b & (KEY_PLUS | KEY_MINUS)) {
             size_t tab = nav_platform(system_idx, sizeof(systems) / sizeof(*systems), b);
             if (tab != system_idx) {
@@ -2317,6 +2423,8 @@ end:
     free(results);
     catalog_free(&catalogue);
     arcade_marks_free(&arcade_marks);
+    user_list_free(&favorites);
+    user_list_free(&recent_list);
     if (font) GRRLIB_FreeTTF(font);
     free(custom_font);
     free(launcher_config);

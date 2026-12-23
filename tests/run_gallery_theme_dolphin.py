@@ -30,7 +30,7 @@ shutil.copytree(base/"build/gallery-theme/apps/emulation_wii/themes/gallery", ap
 (app/"theme-choice.txt").write_bytes(b"3\\n")
 """,
 )
-prefix = prefix.replace("Buttons/B = ", "Buttons/Y = " + chr(96) + "Triangle" + chr(96) + "\\nButtons/B = ")
+prefix = prefix.replace("Buttons/B = ", "Buttons/Y = " + chr(96) + "Triangle" + chr(96) + "\\nD-Pad/Right = " + chr(96) + "Pad E" + chr(96) + "\\nButtons/B = ")
 exec(compile(prefix, str(root / "tests/run_media_dolphin.py"), "exec"))
 
 try:
@@ -51,12 +51,12 @@ try:
 
     prev = base_im
     # Cycle through FC, SFC, GBA, PGM, PSIKYO, MAME, CPS, NEOGEO
-    for key in ("nes", "snes", "gba", "pgm", "psikyo", "mame", "cps", "neogeo"):
+    for sysname in ("nes", "snes", "gba", "pgm", "psikyo", "mame", "cps", "neogeo"):
         old = stamp()
         press(8)  # KEY_PLUS (R)
         im = acquire(
             lambda im, p=prev: im.crop((254, 31, 428, 71)).tobytes() != p.crop((254, 31, 428, 71)).tobytes(),
-            f"gallery-{key}",
+            f"gallery-{sysname}",
             old,
         )
         prev = im
@@ -73,7 +73,7 @@ try:
     press(6)
     im_s1 = acquire(lambda im, p=im_theme: im.crop((470, 42, 540, 72)).tobytes() != p.crop((470, 42, 540, 72)).tobytes(), "gallery-settings-back", old)
     old = stamp()
-    press(4)
+    press(2)  # D-pad right
     acquire(lambda im, p=im_s1: im.crop((470, 42, 540, 72)).tobytes() != p.crop((470, 42, 540, 72)).tobytes(), "gallery-settings-p2", old)
     print("PASS: gallery theme 9 systems + theme menu + settings page 2", flush=True)
 finally:
@@ -89,6 +89,6 @@ from read_dolphin_fat32 import read_file
 log = read_file(raw, "apps/emulation_wii/debug.log")
 (shots / "gallery-test.log").write_bytes(log)
 assert b"THEME  classic gallery" in log
-for key in ("base", "nes", "snes", "gba", "pgm", "psikyo", "mame", "cps", "neogeo"):
-    assert b"THEME_LOGO  " + key.encode() in log, key
+for sysname in ("base", "nes", "snes", "gba", "pgm", "psikyo", "mame", "cps", "neogeo"):
+    assert b"THEME_LOGO  " + sysname.encode() in log, sysname
 print("PASS: gallery debug log verified all 9 logos loaded", flush=True)
