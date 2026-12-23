@@ -1819,22 +1819,36 @@ static void draw_settings(void) {
                    "按 A 立即切换并保存主题偏好", 16, colors[MUTED], 509);
         label(48, 426, "上下 选择    A 应用    B 返回", 17, colors[LIGHT], 544);
     } else if (settings_view == SETTINGS_INPUT) {
-        label(64, 126, "手柄按键映射", 20, colors[EDGE], 260);
-        label(64, 162, "方向键 / 摇杆    移动选择与翻页", 17, colors[LIGHT], 500);
-        label(64, 192, "A / C 确认资料    B / Z 返回与搜索", 17, colors[LIGHT], 500);
-        label(64, 222, "+ / - 或 R / L    切换机种页签", 17, colors[LIGHT], 500);
-        label(64, 252, "2 / Y    打开设置 / 修改街机状态", 17, colors[LIGHT], 500);
-        label(64, 282, "HOME / Start    退出前端", 17, colors[LIGHT], 500);
+        static const char *const guide[][4] = {
+            {"操作", "Wii 直柄", "经典手柄", "NGC 手柄"},
+            {"移动 / 翻页", "方向键", "方向键/摇杆", "方向键/摇杆"},
+            {"确认 / 返回", "A / B", "A / B", "A / B"},
+            {"切换机种", "+ / -", "+ / -", "L / R"},
+            {"收藏", "1", "X", "X"},
+            {"设置 / 标记", "2", "Y", "Y"},
+            {"退出", "HOME", "HOME", "START"}
+        };
+        static const int xs[] = {64, 194, 313, 443};
+        static const unsigned ws[] = {124, 113, 124, 132};
+        for (unsigned r = 0; r < sizeof(guide) / sizeof(*guide); ++r) {
+            if (r == 0) box(58, 119, 524, 25, colors[FOCUS]);
+            else if (r & 1) box(58, 119 + (int)r * 24, 524, 23, 0xffffff09u);
+            for (unsigned c = 0; c < 4; ++c)
+                label(xs[c], 123 + (int)r * 24, guide[r][c], 15,
+                      r == 0 ? colors[EDGE] : colors[LIGHT], ws[c]);
+        }
+        label(64, 298, "鸡腿柄：摇杆移动，C 确认，Z 返回", 15, colors[MUTED], 500);
         char line[160];
         snprintf(line, sizeof(line), "已连接：%s", input_test_devs[0] ? input_test_devs : "未检测");
-        label(64, 326, line, 16, colors[MUTED], 500);
+        label(64, 322, line, 15, colors[MUTED], 500);
         snprintf(line, sizeof(line), "当前按键：%s",
                  (input_test_held & KEY_A) ? "A" : (input_test_held & KEY_B) ? "B" :
                  (input_test_held & KEY_UP) ? "上" : (input_test_held & KEY_DOWN) ? "下" :
                  (input_test_held & KEY_LEFT) ? "左" : (input_test_held & KEY_RIGHT) ? "右" :
                  (input_test_held & KEY_PLUS) ? "+" : (input_test_held & KEY_MINUS) ? "-" :
                  (input_test_held & KEY_CLEAR) ? "1 / X" : (input_test_held & KEY_DELETE) ? "2 / Y" : "无");
-        label(64, 354, line, 17, colors[EDGE], 500);
+        label(64, 348, line, 16, colors[EDGE], 500);
+        label(64, 375, "以上为前端操作，游戏内按键由核心决定。", 13, colors[MUTED], 500);
         label(48, 426, "任意按键测试    B / HOME 返回", 17, colors[LIGHT], 544);
     } else if (settings_view == SETTINGS_FILTER) {
         for (unsigned i = 0; i < FILTER_COUNT; ++i) {
@@ -2178,6 +2192,8 @@ static void draw(void) {
             label(38, 454, note, 14, view_filter ? colors[EDGE] : colors[MUTED], 330);
         }
     }
+    // Keep the build version in the unused right side of the footer.
+    label(448, 454, "v" EMU_VERSION, 14, colors[MUTED], 154);
     GRRLIB_Render();
     // Finish the queued XFB copy before waiting for input.
     GX_DrawDone();

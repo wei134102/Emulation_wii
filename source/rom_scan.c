@@ -159,10 +159,52 @@ static const char *basename_of(const char *relative) {
     return p ? p + 1 : relative;
 }
 
-static size_t name_length(const FoundRom *rom) {
+static size_t base_name_length(const FoundRom *rom) {
     if (rom->title) return strlen(rom->title);
     const char *base = basename_of(rom->path);
     return (size_t)(strrchr(base, '.') - base);
+}
+
+/* The variant identity stays the complete ROM path. Add a readable directory
+ * label only to newly scanned PGM/Psikyo titles; never rename the ZIP. */
+static size_t variant_folder(const FoundRom *rom, const char **start) {
+    if (!rom->title || (strcmp(rom->system, "PGM") && strcmp(rom->system, "PSIKYO")))
+        return 0;
+    const char *first = strchr(rom->path, '/');
+    const char *last = strrchr(rom->path, '/');
+    if (!first || first == last) return 0;
+    *start = first + 1;
+    size_t n = (size_t)(last - *start);
+    const size_t base = base_name_length(rom);
+    /* Cache title is limited to 511 UTF-8 bytes including the suffix. */
+    if (base >= 508) return 0;
+    const size_t limit = 508 - base;
+    if (n > limit) {
+        n = limit;
+        while (n && ((unsigned char)(*start)[n] & 0xc0) == 0x80) --n;
+    }
+    return n;
+}
+
+static size_t name_length(const FoundRom *rom) {
+    const char *folder = NULL;
+    size_t n = variant_folder(rom, &folder);
+    return base_name_length(rom) + (n ? n + 3 : 0);
+}
+
+static void scan_title(const FoundRom *rom, char *title) {
+    const char *base = rom->title ? rom->title : basename_of(rom->path);
+    size_t len = base_name_length(rom);
+    memcpy(title, base, len);
+    const char *folder = NULL;
+    const size_t n = variant_folder(rom, &folder);
+    if (n) {
+        memcpy(title + len, " [", 2);
+        memcpy(title + len + 2, folder, n);
+        len += n + 2;
+        title[len++] = ']';
+    }
+    title[len] = 0;
 }
 
 enum { MAX_SCAN_DEPTH = 5, MAX_SCAN_ENTRIES = 48000, MAX_SCAN_DIRS = 1024 };
@@ -361,15 +403,13 @@ size_t rom_scan_merge_progress(Catalog *catalog, const char *rom_root, RomScanRe
     for (size_t i = 0; i < count; ++i) {
         const char *rel = found[i].path;
         if (i && !compare_names(found[i - 1].path, rel)) continue;
-        const char *base = found[i].title ? found[i].title : basename_of(rel);
         const size_t title_len = name_length(&found[i]);
         const size_t path_len = strlen(rel) + 1;
         char *path = storage;
         memcpy(path, rel, path_len);
         storage += path_len;
         char *title = storage;
-        memcpy(title, base, title_len);
-        title[title_len] = 0;
+        scan_title(&found[i], title);
         storage += title_len + 1;
         char *key = storage;
         storage += title_initials(title, key, title_len + 1) + 1;

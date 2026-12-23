@@ -7,7 +7,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#define MAX_DOL (12u * 1024u * 1024u)
+#define MAX_DOL (16u * 1024u * 1024u)
 typedef struct {
     DolPlan plan;
     struct __argv args;
