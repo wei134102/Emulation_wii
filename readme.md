@@ -1,6 +1,6 @@
 # Emulation Wii
 
-**任天堂 Wii 中文复古游戏前端** · **v0.8.5 测试版**
+**任天堂 Wii 中文复古游戏前端** · **v0.8.6 测试版**
 
 作者：**86年复古游戏厅** ｜ 本程序由 AI 主导编译，在作者的 Wii 实体机测试与反馈下迭代开发。
 
@@ -41,7 +41,7 @@ Emulation Wii 是面向普通 Wii 的 Homebrew 游戏库和模拟器启动前端
 
 ## 界面和操作说明
 
-以下图片均为 **v0.8.5 在 Dolphin 的实际界面截取**，不是概念图。主界面的样例标题、几何封面和游戏简介是专门用于文档的原创测试内容，不含商业游戏素材；MAME / FBNeo 截图仅展示标题和分类。
+以下基础界面图片为 **v0.8.5 在 Dolphin 的实际界面截取**（0.8.6 保留原操作，新增主题截图见下文），不是概念图。主界面的样例标题、几何封面和游戏简介是专门用于文档的原创测试内容，不含商业游戏素材；MAME / FBNeo 截图仅展示标题和分类。
 
 ### 1. 主界面与游戏资料
 
@@ -103,7 +103,7 @@ PGM、彩京、CPS 和 Neo Geo 有各自标签；MAME 与 FBNeo 是两个独立�
 1. 普通 Wii，已能通过 Homebrew Channel（HBC）运行 Homebrew。
 2. 一张 Wii 可读取的 FAT32 SD 卡，预留足够空间；先备份已有游戏库、存档和配置。
 3. 同版本前端文件、机种资源、兼容 Wii 的核心 DOL，以及你有权使用的 ROM / BIOS。
-4. 可在 GitHub 仓库查看源码和构建说明。**不要把 GitHub 的 Source code.zip 或旧 0.7.0 测试包当成完整 0.8.5 可运行整合包。** 发布包需要以下文目录为准，并满足[第三方许可及发布清单](THIRD_PARTY_NOTICES.md)。
+4. 可在 GitHub 仓库查看源码和构建说明。**不要把 GitHub 的 Source code.zip 或旧 0.7.0 测试包当成完整 0.8.6 可运行整合包。** 发布包需要以下文目录为准，并满足[第三方许可及发布清单](THIRD_PARTY_NOTICES.md)。
 
 ### 安装
 
@@ -119,7 +119,7 @@ PGM、彩京、CPS 和 Neo Geo 有各自标签；MAME 与 FBNeo 是两个独立�
 
 ## 支持的机种与核心
 
-以下为 **v0.8.5 的目标目录与路由**。支持路由、识别文件、核心可启动、游戏流畅及正常退出分别是不同的验证层级。核心目录请保持英文名；游戏名称可以由中文标题数据库映射。
+以下为 **v0.8.6 的目标目录与路由**。支持路由、识别文件、核心可启动、游戏流畅及正常退出分别是不同的验证层级。核心目录请保持英文名；游戏名称可以由中文标题数据库映射。
 
 ### 卡带机种
 
@@ -279,6 +279,16 @@ apps/emulation_wii/details/psikyo/dragnblz.zip.ewd
 
 EmulationStation / ES-DE 的主题不是 Wii 程序原生格式。适配工具只处理已支持的元素并输出 Wii 纹理；SVG、动画、视频、脚本、复杂嵌套及任意布局等不会完整照搬。不要直接把原始主题全部拷入 SD 期待自动显示。
 
+### v0.8.6：四套原创主题
+
+新增 **霓虹街机、金龙贺岁、水墨山河、江湖武侠** 四套原创美术主题；设置 → 主题 → 左右翻页，第 2 页可选。原四套主题、原有用户选择和各机种图标均保留。四套主题分别使用复古游戏机/霓虹电路、红金祥龙祥云、青绿山水与孤舟、古装剑客盘竹剪影与电影暖色调。背景原画专门针对 Wii 字幕可读性、封面位置和安全边界设计，不含游戏商标、影视剧截图或演员肖像。
+
+![四套主题的实际 Dolphin 界面对比](docs/images/themes/four-themes.png)
+
+![主题菜单第 2 页](docs/images/themes/menu-page2.png)
+
+每套为一个 320×240 的 EWT（约 300 KiB），运行时仅加载当前主题和一个现有平台图标。新增四个文件总计 1,228,912 字节；程序仍使用原 GX 绘制与封面缓存。Dolphin 已验证四套切换、默认主题回退及偏好保存，Wii 实机效果待验证。原创图形可按 [主题开发说明](docs/THEMES-zh.md) 从源码重新生成。
+
 ### 街机遮罩 Overlay
 
 遮罩是模拟器运行画面上的边框/扫描线，不是前端封面。当前适配策略为**专属游戏遮罩优先，找不到则回退机种遮罩**，透明区域保留原生游戏比例，不通过修改游戏 viewport 强行塞进边框。当前边框主要针对 16:9 显示；4:3 电视或异常显示时应关闭遮罩验证。
@@ -391,13 +401,13 @@ python -m unittest discover -s tests -v
 python tools/build_wii.py --devkitpro C:/devkitPro --font "X:/fonts/LXGWWenKai-Regular.ttf" --font-license "X:/fonts/OFL.txt"
 ~~~
 
-当前 0.8.5 完整整合版在 tools/build_arcade_unified.py 与后续增量构建脚本中维护。需要先准备与目标版本对应的 SD staging 元数据、font.ttf / FONT-OFL.txt、mame-groups.tsv 与各 MAME drivers.txt；通过 tools/build_unified_mame_index.py 生成路由索引。构建脚本目前读取本地 SD READY/apps/emulation_wii，使用 C:/devkitPro。准备好这些依赖的开发环境可运行：
+当前 0.8.6 完整整合版在 tools/build_arcade_unified.py 与后续增量构建脚本中维护。需要先准备与目标版本对应的 SD staging 元数据、font.ttf / FONT-OFL.txt、mame-groups.tsv 与各 MAME drivers.txt；通过 tools/build_unified_mame_index.py 生成路由索引。构建脚本目前读取本地 SD READY/apps/emulation_wii，使用 C:/devkitPro。准备好这些依赖的开发环境可运行：
 
 ~~~powershell
 python tools/build_arcade_unified.py
 ~~~
 
-这不是完整可独立重现的公共发布流程：部分核心源代码位于单独的工程，增量链接脚本依赖前一版 object/ELF，现有本地 0.8.5 是经验证的分阶段重链接产物。源码仓库不会包含私人 SD 镜像、商业 ROM、已编译核心、旧测试产物。**新 checkout 的全量构建、配套核心完整对应源码发布以及许可证归档是正式发布前待办，不应声称已经做到一键复现全部核心。**
+这不是完整可独立重现的公共发布流程：部分核心源代码位于单独的工程，增量链接脚本依赖前一版 object/ELF，现有本地 0.8.6 是经验证的分阶段重链接产物。源码仓库不会包含私人 SD 镜像、商业 ROM、已编译核心、旧测试产物。**新 checkout 的全量构建、配套核心完整对应源码发布以及许可证归档是正式发布前待办，不应声称已经做到一键复现全部核心。**
 
 ### 测试方法与提交问题
 
@@ -429,7 +439,7 @@ Emulation Wii 的前端整合、Wii 机能适配和工程工具建立在许多�
 - 设计和技术参考：EmulationStation/ES-DE、WiiFlow Lite、USB Loader GX。参考不等于复制或继承其全部代码。
 - 游戏、商标、系统、封面、截图及 BIOS 的权利归各自权利人。本仓库不主张这些资源的所有权。
 
-**完整的来源链接、对应提交/版本、使用范围、修改点、原始许可文件及发布前检查见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。** FBNeo、旧 FBA 和 MAME2003-Plus 存在非商业等限制，不应统一宣称为可任意商用的 MIT/GPL 项目。各组件保留其原许可与版权；本项目原创部分的总体许可证尚待作者明确选择。未获相应授权的第三方二进制及游戏素材不得随仓库或发布包分发。
+**本仓库的原创前端代码及原创前端构建工具采用 [GNU GPL v3 或更高版本](LICENSE)（`GPL-3.0-or-later`）。** 第三方代码、资源和独立启动的模拟器核心不因放在同一个 SD 卡目录里而改用这个许可。来源、实际用法、修改、原始许可和发布前检查见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。FBNeo、旧 FBA 和 MAME2003-Plus 各自的限制仍适用；不把它们统称为 GPL，也不将本仓库的许可视为对整合包的发行授权。
 
 ### 发展方向
 

@@ -113,14 +113,24 @@ static GRRLIB_texImg *cover, *backdrop, *theme_logo;
 #define LOGO_H 48
 #define CUSTOM_THEME_DIR DATA_DIR "themes/custom/"
 #define GALLERY_THEME_DIR DATA_DIR "themes/gallery/"
-enum { THEME_DEFAULT, THEME_RACK, THEME_CUSTOM, THEME_GALLERY, THEME_COUNT };
+enum { THEME_DEFAULT, THEME_RACK, THEME_CUSTOM, THEME_GALLERY,
+       THEME_ARCADE, THEME_DRAGON, THEME_INK, THEME_WUXIA, THEME_COUNT };
+#define CURATED_THEME_DIR DATA_DIR "themes/curated/"
+_Static_assert(THEME_COUNT <= 10, "single-digit persisted theme IDs");
+static const char *const curated_keys[] = {"arcade", "dragon", "ink", "wuxia"};
+static const u32 curated_palettes[][COLOR_COUNT] = {
+    {0x0b1023ff,0x131f37ff,0x243f62ff,0x6dffddff,0xf5fcffff,0xc1d5e8ff},
+    {0x210b10ff,0x37131bff,0x65262aff,0xffc96aff,0xfff2dcff,0xead4baff},
+    {0x101e22ff,0x203437ff,0x31575aff,0xa5f0ceff,0xf2f9edff,0xc4d9cfff},
+    {0x201711ff,0x302820ff,0x583c29ff,0xf2c783ff,0xfff4deff,0xe0cfb6ff}
+};
 static unsigned current_theme;
-static const char *const theme_names[THEME_COUNT] = {"默认主题", "复古机架", "自定义主题", "经典典藏"};
+static const char *const theme_names[THEME_COUNT] = {"默认主题", "复古机架", "自定义主题", "经典典藏", "霓虹街机", "金龙贺岁", "水墨山河", "江湖武侠"};
 #define THEME_FILE DATA_DIR "theme-choice.txt"
 #define THEME_TEMP DATA_DIR "theme-choice.tmp"
 #define THEME_BACKUP DATA_DIR "theme-choice.bak"
-static char loaded_theme_path[sizeof(GALLERY_THEME_DIR) + 24];
-static char loaded_logo_key[36];
+static char loaded_theme_path[128];
+static char loaded_logo_key[48];
 enum { COVER_CACHE_SIZE = 8, COVER_DEBOUNCE_MS = 130 };
 typedef struct {
     size_t index;
@@ -294,7 +304,7 @@ static bool read_theme_style(const char *path, u32 *palette, GRRLIB_texImg **ima
 }
 
 static GRRLIB_texImg *read_theme_logo_from(const char *dir, const char *key) {
-    char path[sizeof(GALLERY_THEME_DIR) + 24];
+    char path[128];
     snprintf(path, sizeof(path), "%s%s.gx", dir, key);
     FILE *file = fopen(path, "rb");
     if (!file) return NULL;
@@ -324,11 +334,27 @@ static bool apply_theme(unsigned choice) {
     GRRLIB_texImg *image = NULL, *logo = NULL;
     u32 palette[COLOR_COUNT];
     bool reuse_backdrop = false, reuse_logo = false;
-    char resolved_path[sizeof(GALLERY_THEME_DIR) + 24] = "";
+    char resolved_path[128] = "";
     char logo_id[sizeof(loaded_logo_key)] = "";
     memcpy(palette, choice == THEME_RACK ? rack_colors :
            choice == THEME_GALLERY ? gallery_palettes[system_idx] : default_colors, sizeof(palette));
-    if (choice == THEME_CUSTOM || choice == THEME_GALLERY) {
+    if (choice >= THEME_ARCADE && choice < THEME_COUNT) {
+        const char *key = theme_keys[system_idx];
+        const unsigned idx = choice - THEME_ARCADE;
+        snprintf(resolved_path, sizeof(resolved_path), "%s%s.ewt",
+                 CURATED_THEME_DIR, curated_keys[idx]);
+        if (try_reuse_theme_file(choice, resolved_path)) reuse_backdrop = true;
+        else if (!read_theme_style(resolved_path, palette, &image, false)) return false;
+        snprintf(logo_id, sizeof(logo_id), "K%u:%s", idx, key);
+        if (current_theme == choice && !strcmp(loaded_logo_key, logo_id)) reuse_logo = true;
+        else {
+            char curated_dir[128];
+            snprintf(curated_dir, sizeof(curated_dir), "%s%s/", CURATED_THEME_DIR, curated_keys[idx]);
+            logo = read_theme_logo_from(curated_dir, key);
+            if (!logo) logo = read_theme_logo_from(GALLERY_THEME_DIR, key);
+        }
+        checkpoint("THEME_CURATED", curated_keys[idx]);
+    } else if (choice == THEME_CUSTOM || choice == THEME_GALLERY) {
         const bool is_gallery = choice == THEME_GALLERY;
         const char *dir = is_gallery ? GALLERY_THEME_DIR : CUSTOM_THEME_DIR;
         const char *key = theme_keys[system_idx];
@@ -388,14 +414,15 @@ static bool apply_theme(unsigned choice) {
         snprintf(loaded_logo_key, sizeof(loaded_logo_key), "%s", logo_id);
     }
     current_theme = choice;
-    checkpoint("THEME", choice == THEME_RACK ? "retro rack" :
+    checkpoint("THEME", choice >= THEME_ARCADE ? curated_keys[choice - THEME_ARCADE] :
+               choice == THEME_RACK ? "retro rack" :
                choice == THEME_GALLERY ? "classic gallery" :
                choice == THEME_CUSTOM ? (backdrop ? "custom backdrop" : "custom palette") : "default");
     return true;
 }
 
 static void refresh_platform_theme(void) {
-    if ((current_theme == THEME_CUSTOM || current_theme == THEME_GALLERY) && !apply_theme(current_theme))
+    if (current_theme >= THEME_CUSTOM && !apply_theme(current_theme))
         apply_theme(THEME_DEFAULT);
 }
 
@@ -1042,11 +1069,68 @@ static void box(int x, int y, int w, int h, u32 color) {
     GRRLIB_Rectangle(x, y, w, h, color, true);
 }
 
+static void draw_theme_ornaments(int x, int y, int w, int h, int len) {
+    if (current_theme == THEME_ARCADE) {
+        /* Neon cyan outer L-brackets + subtle magenta inner corner ticks */
+        const u32 c = colors[EDGE], m = 0xe866d8c0u;
+        box(x, y, len, 2, c); box(x, y, 2, len, c);
+        box(x + w - len, y, len, 2, c); box(x + w - 2, y, 2, len, c);
+        box(x, y + h - 2, len, 2, c); box(x, y + h - len, 2, len, c);
+        box(x + w - len, y + h - 2, len, 2, c); box(x + w - 2, y + h - len, 2, len, c);
+        box(x + 3, y + 3, 2, 2, m); box(x + w - 5, y + 3, 2, 2, m);
+        box(x + 3, y + h - 5, 2, 2, m); box(x + w - 5, y + h - 5, 2, 2, m);
+    } else if (current_theme == THEME_DRAGON) {
+        /* Imperial double gold corner blocks */
+        const u32 g = colors[EDGE], d = 0xb87630ccu;
+        GRRLIB_Rectangle(x + 3, y + 3, w - 6, h - 6, d, false);
+        box(x, y, 5, 5, g); box(x + w - 5, y, 5, 5, g);
+        box(x, y + h - 5, 5, 5, g); box(x + w - 5, y + h - 5, 5, 5, g);
+        box(x + 2, y + 2, 2, 2, 0x36121affu); box(x + w - 4, y + 2, 2, 2, 0x36121affu);
+        box(x + 2, y + h - 4, 2, 2, 0x36121affu); box(x + w - 4, y + h - 4, 2, 2, 0x36121affu);
+    } else if (current_theme == THEME_INK) {
+        /* Scroll jade end bars + tiny vermilion artist seal */
+        const u32 j = alpha_color(colors[EDGE], 0xb8u);
+        box(x - 1, y + 10, 2, h - 20, j);
+        box(x + w - 1, y + 10, 2, h - 20, j);
+        box(x + 6, y + 1, w - 12, 1, alpha_color(colors[EDGE], 0x70u));
+        box(x + 6, y + h - 2, w - 12, 1, alpha_color(colors[EDGE], 0x70u));
+        box(x + w - 8, y + 4, 4, 4, 0xc84534e8u);
+    } else if (current_theme == THEME_WUXIA) {
+        /* Antique bronze plaque double border & 4 brass rivets */
+        const u32 b = colors[EDGE], dk = 0x5c3d22d8u;
+        GRRLIB_Rectangle(x + 1, y + 1, w - 2, h - 2, alpha_color(b, 0x80u), false);
+        GRRLIB_Rectangle(x + 3, y + 3, w - 6, h - 6, dk, false);
+        box(x + 2, y + 2, 4, 4, dk); box(x + 3, y + 3, 2, 2, b);
+        box(x + w - 6, y + 2, 4, 4, dk); box(x + w - 5, y + 3, 2, 2, b);
+        box(x + 2, y + h - 6, 4, 4, dk); box(x + 3, y + h - 5, 2, 2, b);
+        box(x + w - 6, y + h - 6, 4, 4, dk); box(x + w - 5, y + h - 5, 2, 2, b);
+    }
+}
+
 static void draw_panel(int x, int y, int w, int h) {
-    box(x + 2, y + 3, w, h, 0x00000046u);
-    box(x, y, w, h, backdrop ? alpha_color(colors[PANEL], 0xd8u) : colors[PANEL]);
-    GRRLIB_Rectangle(x, y, w, h, alpha_color(colors[EDGE], backdrop ? 0x50u : 0x38u), false);
-    box(x + 1, y + 1, w - 2, 1, alpha_color(colors[LIGHT], 0x22u));
+    box(x + 2, y + 3, w, h, 0x00000050u);
+    if (current_theme == THEME_ARCADE) {
+        box(x, y, w, h, backdrop ? alpha_color(colors[PANEL], 0xa6u) : colors[PANEL]);
+        GRRLIB_Rectangle(x, y, w, h, alpha_color(colors[EDGE], 0x90u), false);
+        GRRLIB_Rectangle(x + 1, y + 1, w - 2, h - 2, 0xe866d845u, false);
+        draw_theme_ornaments(x, y, w, h, 10);
+    } else if (current_theme == THEME_DRAGON) {
+        box(x, y, w, h, backdrop ? alpha_color(colors[PANEL], 0xa6u) : colors[PANEL]);
+        GRRLIB_Rectangle(x, y, w, h, alpha_color(colors[EDGE], 0xb0u), false);
+        draw_theme_ornaments(x, y, w, h, 8);
+    } else if (current_theme == THEME_INK) {
+        box(x, y, w, h, backdrop ? alpha_color(colors[PANEL], 0xa0u) : colors[PANEL]);
+        GRRLIB_Rectangle(x, y, w, h, alpha_color(colors[EDGE], 0x68u), false);
+        draw_theme_ornaments(x, y, w, h, 8);
+    } else if (current_theme == THEME_WUXIA) {
+        box(x, y, w, h, backdrop ? alpha_color(colors[PANEL], 0xa4u) : colors[PANEL]);
+        GRRLIB_Rectangle(x, y, w, h, alpha_color(colors[EDGE], 0x9au), false);
+        draw_theme_ornaments(x, y, w, h, 8);
+    } else {
+        box(x, y, w, h, backdrop ? alpha_color(colors[PANEL], 0xd8u) : colors[PANEL]);
+        GRRLIB_Rectangle(x, y, w, h, alpha_color(colors[EDGE], backdrop ? 0x50u : 0x38u), false);
+        box(x + 1, y + 1, w - 2, 1, alpha_color(colors[LIGHT], 0x22u));
+    }
 }
 
 static void draw_art(GRRLIB_texImg *tex, int x, int y, int w, int h) {
@@ -1118,14 +1202,18 @@ static void draw_cover(const Game *g, int x, int y, bool compact) {
     const int w = (int)(COVER_W * scale_x), h = (int)(COVER_H * scale_y);
     if (cover_ready) {
         box(x - w / 2 + 2, y + 3, w, h, 0x00000060u);
-        GRRLIB_Rectangle(x - w / 2 - 1, y - 1, w + 2, h + 2, alpha_color(colors[EDGE], 0x58u), false);
+        GRRLIB_Rectangle(x - w / 2 - 1, y - 1, w + 2, h + 2, alpha_color(colors[EDGE], 0x68u), false);
         draw_art(cover, x - w / 2, y, w, h);
+        if (current_theme >= THEME_ARCADE)
+            draw_theme_ornaments(x - w / 2 - 2, y - 2, w + 4, h + 4, 8);
     } else {
         const int bx = x - w / 2 + 6, by = y + 4, bw = w - 12, bh = h - 8;
         box(bx + 2, by + 3, bw, bh, 0x00000048u);
         box(bx, by, bw, bh, alpha_color(colors[BG], 0xecu));
         box(bx, by, bw, compact ? 4 : 6, alpha_color(colors[EDGE], 0xd8u));
         GRRLIB_Rectangle(bx, by, bw, bh, alpha_color(colors[EDGE], 0x60u), false);
+        if (current_theme >= THEME_ARCADE)
+            draw_theme_ornaments(bx, by, bw, bh, 7);
         unsigned id = 1;
         while (id < sizeof(systems) / sizeof(*systems) && strcmp(g->system, systems[id])) ++id;
         if (id >= sizeof(systems) / sizeof(*systems)) id = 0;
@@ -1133,7 +1221,7 @@ static void draw_cover(const Game *g, int x, int y, bool compact) {
             const int lw = widescreen ? 76 : 100;
             const int lh = 38;
             draw_art(theme_logo, x - lw / 2, y + h / 2 - 42, lw, lh);
-        } else if (current_theme == THEME_RACK || current_theme == THEME_GALLERY) {
+        } else if (current_theme == THEME_RACK || current_theme >= THEME_GALLERY) {
             const int scale = compact ? 1 : 2;
             platform_icon(id, x - 12 * scale, y + (compact ? 32 : h / 2 - 48), scale, colors[EDGE], colors[BG]);
         } else {
@@ -1840,16 +1928,17 @@ static void draw_settings(void) {
         }
         label(48, 426, "上下 选择    左右 翻页    A 打开    B 返回", 17, colors[LIGHT], 544);
     } else if (settings_view == SETTINGS_THEME) {
-        static const u32 (*const swatches[THEME_COUNT])[COLOR_COUNT] = {
-            &default_colors, &rack_colors, &default_colors, &gallery_palettes[0]
-        };
-        for (unsigned i = 0; i < THEME_COUNT; ++i) {
-            int y = 116 + (int)i * 56;
+        const unsigned page = theme_row / 4;
+        label(475, 47, page ? "2 / 2" : "1 / 2", 19, colors[MUTED], 92);
+        for (unsigned i = page * 4; i < page * 4 + 4 && i < THEME_COUNT; ++i) {
+            int y = 116 + (int)(i % 4) * 56;
             if (i == theme_row) {
                 box(52, y, 536, 48, colors[FOCUS]);
                 box(52, y, 4, 48, colors[EDGE]);
             }
-            const u32 *sw = i == THEME_GALLERY ? gallery_palettes[system_idx] : *swatches[i];
+            const u32 *sw = i >= THEME_ARCADE ? curated_palettes[i - THEME_ARCADE] :
+                            i == THEME_GALLERY ? gallery_palettes[system_idx] :
+                            i == THEME_RACK ? rack_colors : default_colors;
             for (unsigned c = 0; c < 4; ++c) {
                 int sx = 68 + (int)c * 14;
                 box(sx, y + 15, 11, 18, sw[c]);
@@ -1865,7 +1954,7 @@ static void draw_settings(void) {
         if (theme_note) label(62, 354, theme_note, 17, colors[EDGE], 509);
         else label(62, 354, current_theme == THEME_GALLERY ? "已启用机种图标与专属配色" :
                    "按 A 立即切换并保存主题偏好", 16, colors[MUTED], 509);
-        label(48, 426, "上下 选择    A 应用    B 返回", 17, colors[LIGHT], 544);
+        label(48, 426, "上下 选择    左右 翻页    A 应用    B 返回", 17, colors[LIGHT], 544);
     } else if (settings_view == SETTINGS_INPUT) {
         static const char *const guide[][4] = {
             {"操作", "Wii 直柄", "经典手柄", "NGC 手柄"},
@@ -1974,7 +2063,9 @@ static void handle_settings(u32 b) {
     if (b & (KEY_B | KEY_HOME)) {
         settings_view = settings_view == SETTINGS_INDEX ? SETTINGS_CLOSED : SETTINGS_INDEX;
     } else if (settings_view == SETTINGS_THEME) {
-        if ((b & KEY_UP) && theme_row) --theme_row;
+        if ((b & KEY_LEFT) && theme_row >= 4) theme_row -= 4;
+        else if ((b & KEY_RIGHT) && theme_row < 4) theme_row += 4;
+        else if ((b & KEY_UP) && theme_row) --theme_row;
         else if ((b & KEY_DOWN) && theme_row + 1 < THEME_COUNT) ++theme_row;
         else if (b & KEY_A) {
             if (!apply_theme(theme_row)) theme_note = "无法读取自定义主题";
@@ -2068,9 +2159,11 @@ static void draw(void) {
     };
 #ifdef EW_UNIFIED_ARCADE
     if (!typing && !details && current_theme != THEME_DEFAULT && !fallback_warning) {
-        box(226, 31, 174, 40, backdrop ? alpha_color(colors[PANEL], 0xdau) : colors[PANEL]);
-        GRRLIB_Rectangle(226, 31, 174, 40, alpha_color(colors[EDGE], 0x68u), false);
+        box(226, 31, 174, 40, backdrop ? alpha_color(colors[PANEL], current_theme >= THEME_ARCADE ? 0xb8u : 0xdau) : colors[PANEL]);
+        GRRLIB_Rectangle(226, 31, 174, 40, alpha_color(colors[EDGE], current_theme >= THEME_ARCADE ? 0x99u : 0x68u), false);
         box(226, 31, 4, 40, colors[EDGE]);
+        if (current_theme >= THEME_ARCADE)
+            draw_theme_ornaments(226, 31, 174, 40, 7);
         if (theme_logo) {
             const int lw = widescreen ? 76 : 100;
             const int lh = 36;
@@ -2088,9 +2181,27 @@ static void draw(void) {
     for (size_t i=first_tab; i<sizeof(tabs)/sizeof(*tabs) && i<last_tab; ++i) {
         const int w = i<sizeof(tab_w)/sizeof(*tab_w)?tab_w[i]:60;
         const bool active = i == system_idx;
-        box(tab_x, 89, w, 33, active ? colors[FOCUS] : (backdrop ? alpha_color(colors[PANEL], 0xc8u) : colors[PANEL]));
-        GRRLIB_Rectangle(tab_x, 89, w, 33, alpha_color(active ? colors[EDGE] : colors[LIGHT], active ? 0x90u : 0x22u), false);
-        if (active) box(tab_x, 119, w, 3, colors[EDGE]);
+        box(tab_x, 89, w, 33, active ? colors[FOCUS] : (backdrop ? alpha_color(colors[PANEL], current_theme >= THEME_ARCADE ? 0xb4u : 0xc8u) : colors[PANEL]));
+        GRRLIB_Rectangle(tab_x, 89, w, 33, alpha_color(active ? colors[EDGE] : colors[LIGHT], active ? 0xa8u : 0x26u), false);
+        if (active) {
+            if (current_theme == THEME_ARCADE) {
+                box(tab_x, 89, w, 2, 0xe866d8d8u);
+                box(tab_x, 119, w, 3, colors[EDGE]);
+            } else if (current_theme == THEME_DRAGON) {
+                box(tab_x, 89, w, 2, colors[EDGE]);
+                box(tab_x, 119, w, 3, colors[EDGE]);
+                box(tab_x + 2, 92, 3, 3, colors[EDGE]);
+                box(tab_x + w - 5, 92, 3, 3, colors[EDGE]);
+            } else if (current_theme == THEME_INK) {
+                box(tab_x + 4, 119, w - 8, 2, colors[EDGE]);
+                box(tab_x + w - 6, 92, 3, 3, 0xc84534e0u);
+            } else if (current_theme == THEME_WUXIA) {
+                box(tab_x, 89, w, 2, alpha_color(colors[EDGE], 0xb0u));
+                box(tab_x, 118, w, 4, colors[EDGE]);
+            } else {
+                box(tab_x, 119, w, 3, colors[EDGE]);
+            }
+        }
         wchar_t tw[32];
         wide_text(tabs[i], tw, 32);
         const unsigned tsz = 14;
@@ -2171,9 +2282,30 @@ static void draw(void) {
             const int y = top + 7 + (int)r * step;
             if (i == selection) {
                 box(left + 4, y, list_w, step - 4, colors[FOCUS]);
-                box(left + 4, y, 4, step - 4, colors[EDGE]);
-                box(left + 4, y, list_w, 1, alpha_color(colors[EDGE], 0x70u));
-                box(left + 4, y + step - 5, list_w, 1, alpha_color(colors[EDGE], 0x45u));
+                if (current_theme == THEME_ARCADE) {
+                    box(left + 4, y, 4, step - 4, colors[EDGE]);
+                    box(left + 4, y, list_w, 1, alpha_color(colors[EDGE], 0x95u));
+                    box(left + 4, y + step - 5, list_w, 1, 0xe866d890u);
+                    box(left + 4 + list_w - 3, y + 6, 3, step - 16, colors[EDGE]);
+                } else if (current_theme == THEME_DRAGON) {
+                    box(left + 4, y, 5, step - 4, colors[EDGE]);
+                    box(left + 4, y, list_w, 1, alpha_color(colors[EDGE], 0x90u));
+                    box(left + 4, y + step - 5, list_w, 1, alpha_color(colors[EDGE], 0x90u));
+                    box(left + 10, y + (step - 4) / 2 - 2, 4, 4, 0xffe59cffu);
+                } else if (current_theme == THEME_INK) {
+                    box(left + 4, y + 4, 3, step - 12, colors[EDGE]);
+                    box(left + 4, y + step - 5, list_w - 12, 1, alpha_color(colors[EDGE], 0x70u));
+                    box(left + 8, y + (step - 4) / 2 - 2, 3, 4, 0xc84534e0u);
+                } else if (current_theme == THEME_WUXIA) {
+                    box(left + 4, y, 5, step - 4, colors[EDGE]);
+                    box(left + 4, y, list_w, 1, alpha_color(colors[EDGE], 0x85u));
+                    box(left + 4, y + step - 5, list_w, 2, 0xb0804890u);
+                    box(left + 4 + list_w - 6, y + 2, 6, 2, colors[EDGE]);
+                } else {
+                    box(left + 4, y, 4, step - 4, colors[EDGE]);
+                    box(left + 4, y, list_w, 1, alpha_color(colors[EDGE], 0x70u));
+                    box(left + 4, y + step - 5, list_w, 1, alpha_color(colors[EDGE], 0x45u));
+                }
             } else if (r % 2 == 1) {
                 box(left + 4, y, list_w, step - 4, 0xffffff09u);
             }

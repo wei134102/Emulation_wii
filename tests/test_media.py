@@ -9,6 +9,7 @@ from PIL import Image
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from adapt_theme import adapt, export, save_preview
+from build_curated_themes import build as build_curated_themes
 from build_gallery_theme import build_gallery
 from export_theme_bundle import build as theme_bundle
 from import_gamelists import compile_catalog, game_details
@@ -162,3 +163,21 @@ class MediaTest(unittest.TestCase):
             self.assertEqual(gx1, (d2 / f"{key}.gx").read_bytes())
             ewts.add(ewt1)
         self.assertEqual(len(ewts), len(SYSTEM_KEYS))
+
+    def test_curated_themes_bundle_has_remastered_ewts_and_themed_icons(self):
+        out = self.root / "curated"
+        records = build_curated_themes(out)
+        self.assertEqual(len(records), 4)
+        base_dir = out / "apps/emulation_wii/themes/curated"
+        nes_icons = set()
+        for rec in records:
+            theme = rec["theme"]
+            ewt = (base_dir / f"{theme}.ewt").read_bytes()
+            self.assertEqual(ewt[:4], b"EWT1")
+            self.assertEqual(len(ewt), 28 + BACKDROP[0] * BACKDROP[1] * 4)
+            self.assertEqual(rec["icon_count"], len(SYSTEM_KEYS))
+            for sk in SYSTEM_KEYS:
+                gx = (base_dir / theme / f"{sk}.gx").read_bytes()
+                self.assertEqual(len(gx), 128 * 48 * 4)
+            nes_icons.add((base_dir / theme / "nes.gx").read_bytes())
+        self.assertEqual(len(nes_icons), 4)

@@ -2,6 +2,12 @@
 
 本文件是 Emulation Wii 的第三方组件台账，不是项目整体许可证。列出的原作者保留版权。项目作者 **86年复古游戏厅** 的署名仅表示本项目的前端、集成、Wii 适配、测试组织及工具开发工作，不涵盖第三方组件。程序由 AI 主导编译不改变第三方版权或许可条款。
 
+
+## 项目许可适用范围
+
+本仓库的原创前端代码及原创前端构建工具采用 [GNU GPL v3 或更高版本](LICENSE)（`GPL-3.0-or-later`）。以第三方源码、资源或数据为基础的文件及附带的独立模拟器核心，仍以其原始版权和许可为准；本声明不授予超出项目权利范围的许可。内容来源及需留存的声明见下文。
+
+
 ## 1. 直接引用、编译以及生成数据的来源
 
 | 组件 / 作者 | 实际用途与仓库位置 | 来源和版本 | 许可原文 |
@@ -16,7 +22,7 @@
 | LXGW WenKai / 霞鹜文楷，LXGW、Klee Project Authors | 中文 UI 字体，tools/subset_font.py 生成子集并重命名为 Emulation Wii UI；字体不作为商业资源打包 | [LXGW WenKai](https://github.com/lxgw/LxgwWenKai)；[原始字库许可](docs/licenses/LXGW-WenKai-OFL.txt) | SIL OFL 1.1，保留版权及保留字体名称条款 |
 | Noto Sans SC、Adobe 等字形贡献者 | 某些新机种字形补充；tools/patch_expansion_font.py 及 tools/prepare_fbneo_cn_titles.py 记录变更 | [Noto CJK](https://github.com/notofonts/noto-cjk)，以本地实际字体元数据为准 | SIL OFL 1.1；发布时必须核对实际字体版本及原始许可、版权、保留名称，不能只用另一个字体的 OFL |
 
-本仓库的直接 HBC stub 来源已随代码保留原始作者头、COPYING 和 ORIGIN.md。不要删除上游版权头。总体许可证未选定；含 GPL 组件的前端组合/发行物要按其条款提供对应源码和许可证，不能只写“鸣谢”或把整体标成 MIT。最终总体授权由作者在确认兼容性后确定。
+本仓库直接纳入 HBC reload stub，保留原始版权头、[COPYING](external/hbc-reload-stub/COPYING) 和 [ORIGIN.md](external/hbc-reload-stub/ORIGIN.md)。上游允许选择 GPL v2 或任何更高版本；与 GPLv3 前端结合时可选择 GPLv3（[GNU 兼容性说明](https://www.gnu.org/licenses/gpl-faq.html#v2v3Compatibility)），不改变 stub 原文件明示的授权。GRRLIB 和 pypinyin 的 MIT 许可可与 GPLv3 项目并用，但应保留各自版权和许可文本。发布包含 GPL 部分的构建产物时应按适用条款提供对应源码及所需构建脚本；这项兼容性说明不等于已审查 SDK、其他链接组件、资源或整个发布包。
 
 ## 2. 独立模拟器核心、Wii 移植和修改来源
 
@@ -61,8 +67,8 @@ FBNeo 原文明确限制出售、通过 FBNeo 谋求利润、为使用 FBNeo 的
 | 开放字体 | 字库资产由开源字体按所需文字生成；名称冲突和额外字形版权见上表。 |
 | 游戏封面与街机遮罩 | 本地已有图片、WiiFlow/RetroArch 用户资产、公开图源与手工适配。来源和再分发许可因图而异；不因可下载而允许把其图片全集放入公开仓库。 |
 | 公开截图来源 | [progetto-SNAPS](https://www.progettosnaps.net/snapshots/)：配套封面工具的可选图源；只处理用户有权使用的图像，不包含 ROM 下载。 |
-| 本 README 图片 | 使用项目原有原创演示素材、示例文字和 Dolphin 0.8.5 实际 UI 截图；商业游戏仅在两个分类截图中出现标题，不含商业画面、封面或 ROM 数据。 |
-| 原创主题图标/封面演示 | tools/theme_icons.py、tools/texture.py、tools/build_gallery_theme.py 的程序化原创几何内容；保留工程源码。实际用户自定义主题图像另按原作者许可。 |
+| 本 README 图片 | 使用项目原有原创演示素材、示例文字和 Dolphin 0.8.5/0.8.6 实际 UI 截图；商业游戏仅在两个分类截图中出现标题，不含商业画面、封面或 ROM 数据。 |
+| 原创主题图标/封面演示 | tools/theme_icons.py、tools/texture.py、tools/build_gallery_theme.py、tools/build_curated_themes.py 的程序化原创几何/插画内容；保留工程源码。实际用户自定义主题图像另按原作者许可。 |
 
 任天堂、SEGA、SNK、CAPCOM 等商标及游戏版权均归各自权利人。本工程为非官方 Homebrew 项目，与任天堂、模拟器上游项目或游戏厂商无隶属或背书关系。
 
@@ -74,7 +80,7 @@ FBNeo 原文明确限制出售、通过 FBNeo 谋求利润、为使用 FBNeo 的
 
 - [x] README 使用真实 v0.8.5 UI 截图和原创演示素材，文档明确非官方、测试版、非全量真机验证。
 - [x] 本仓库直接引用的 HBC reload stub 已有原始头部、出处及 GPL 许可；GRRLIB/pypinyin 子模块和已核实的九份原始许可证已记录。
-- [ ] 作者明确本项目原创部分许可证，确认与直接编译/引用依赖的许可义务兼容；不自行删除或改写第三方许可证。
+- [x] 已在仓库根目录声明原创前端代码及原创前端构建工具为 GPL-3.0-or-later，保留第三方原许可。具体发行物的核验仍按下列项目执行。
 - [ ] 每个分发 DOL 都记录 SHA-256、实际源码提交、完整本地补丁/源码、编译工具链、选项、构建脚本、依赖许可和使用的字库许可。
 - [ ] 发布独立工程（FBNeo、RetroArch Wii、MAME、其他改动核心）的对应修改源码，保证下载二进制的用户能获取所需源码；固定对应版本，不能只链接上游最新版。
 - [ ] 核验旧插件核心的实际源码、版权及二进制分发权；未核验的核心不进入公开发行包。复查 FBNeo / FBA / MAME 非商业、捐助及其他条款。
