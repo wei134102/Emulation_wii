@@ -64,7 +64,7 @@ static bool load_catalog(Catalog *out, char *text, bool cache) {
 #endif
         games[count++] = (Game){f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], status};
     }
-    if (cache ? count != expected : count == 0) goto bad_rows;
+    if (cache && count != expected) goto bad_rows;
     *out = (Catalog){text, games, count, NULL};
     return true;
 
@@ -78,15 +78,40 @@ bad:
 bool catalog_load(Catalog *out, char *text) { return load_catalog(out, text, false); }
 bool catalog_load_cache(Catalog *out, char *text) { return load_catalog(out, text, true); }
 
-bool catalog_write_cache(FILE *stream, const Catalog *c) {
-    if (fprintf(stream, "EWCACHE1\t%zu\n", c->count) < 0) return false;
+static bool write_catalog(FILE *stream, const Catalog *c, bool cache) {
+    if (cache ? fprintf(stream, "EWCACHE1\t%zu\n", c->count) < 0 :
+                fputs(CATALOG_MAGIC "\n", stream) < 0) return false;
     for (size_t i = 0; i < c->count; ++i) {
         const Game *g = &c->games[i];
-        if (fprintf(stream, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%d\n", g->system,
+        if (fprintf(stream, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s", g->system,
                     g->title, g->edition, g->pinyin, g->initials, g->aliases,
-                    g->alias_keys, g->path, (int)g->status) < 0) return false;
+                    g->alias_keys, g->path) < 0) return false;
+        if (cache && fprintf(stream, "\t%d", (int)g->status) < 0) return false;
+        if (fputc('\n', stream) == EOF) return false;
     }
     return !ferror(stream);
+}
+
+bool catalog_write_cache(FILE *stream, const Catalog *c) { return write_catalog(stream, c, true); }
+bool catalog_write_base(FILE *stream, const Catalog *c) { return write_catalog(stream, c, false); }
+
+/* FAT treats ASCII case variants as the same path. Never match only a basename. */
+static bool same_path(const char *a, const char *b) {
+    while (*a && *b) {
+        unsigned char x = (unsigned char)*a++, y = (unsigned char)*b++;
+        if (x >= 'A' && x <= 'Z') x += 'a' - 'A';
+        if (y >= 'A' && y <= 'Z') y += 'a' - 'A';
+        if (x != y) return false;
+    }
+    return !*a && !*b;
+}
+
+size_t catalog_remove_path(Catalog *c, const char *path) {
+    size_t n = 0, original = c->count;
+    for (size_t i = 0; i < original; ++i)
+        if (!same_path(c->games[i].path, path)) c->games[n++] = c->games[i];
+    c->count = n;
+    return original - n;
 }
 
 void catalog_free(Catalog *c) {

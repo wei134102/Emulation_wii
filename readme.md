@@ -1,6 +1,6 @@
 # Emulation Wii
 
-**任天堂 Wii 中文复古游戏前端** · **v0.8.6 测试版**
+**任天堂 Wii 中文复古游戏前端** · **v0.8.8 测试版**
 
 作者：**86年复古游戏厅** ｜ 本程序由 AI 主导编译，在作者的 Wii 实体机测试与反馈下迭代开发。
 
@@ -129,7 +129,7 @@ ROM 根目录为 sd:/roms/；核心根目录为 sd:/apps/emulation_wii/cores/，
 | --- | --- | --- | --- |
 | FC / NES | nes | .nes | fc（FCE Ultra GX） |
 | SFC / SNES | snes | .sfc, .smc | sfc（Snes9x GX） |
-| GBA | gba | .gba | gba（Visual Boy Advance GX） |
+| GBA | gba | .gba / .zip | gba（Visual Boy Advance GX） |
 | Mega Drive | md | .md, .smd, .bin, .gen, .zip | md（Genesis Plus GX） |
 | PC Engine / SuperGrafx | pce | .pce, .sgx, .zip | pce（Mednafen SuperGrafx） |
 | Master System | sms | .sms, .zip | sms（Genesis Plus GX） |
@@ -278,6 +278,20 @@ apps/emulation_wii/details/psikyo/dragnblz.zip.ewd
 设置 → 主题，选择并按 A 生效，想恢复原始界面时选择默认主题。经典典藏/复古馆方案提供统一平台图标和配色，自定义主题支持适配部分 EmulationStation XML 的颜色、背景等静态元素。
 
 EmulationStation / ES-DE 的主题不是 Wii 程序原生格式。适配工具只处理已支持的元素并输出 Wii 纹理；SVG、动画、视频、脚本、复杂嵌套及任意布局等不会完整照搬。不要直接把原始主题全部拷入 SD 期待自动显示。
+
+### v0.8.8：GBA ZIP ROM
+
+- GBA 直接识别 .gba 与 gba/ 下的 .zip，ZIP 只接受一个 .gba 成员，现有字库、封面、子目录和选中记录仍按原文件路径工作。
+- 前端只读 ZIP 目录和文件头，不解压 ROM；原有 VBA GX 3.0.7 负责实际加载。不混入街机 ZIP，损坏或含多 ROM 压缩包不加入 GBA 有效列表。
+- 7z 实测会先进入 VBA GX 自身的文件选择菜单，本版暂不开放直接启动。
+- Dolphin 已验证原始 .gba 和中文文件名 ZIP 从前端到 VBA GX 正常执行原创测试卡带；不需替换模拟器核心。
+
+### v0.8.7：游戏库扫描、删除与筛选
+
+- 重新扫描以 SD 卡上的实际 ROM 文件为准，去除已不存在、为空或不是普通文件的旧记录。保留现有游戏的中文名称和详细资料，刷新扫描缓存；读取失败保留上次列表。
+- 选中游戏后按 A 进入资料，再按 1 / X 删除。两次确认默认取消，必须分别选中确认删除并按 A。只删除所选完整路径的 ROM，同步 catalog.tsv、扫描缓存、收藏、最近游玩及标记中的对应条目；不删除存档、封面、其他同名 ROM 或关联 BIOS。
+- 设置第二页 → 游戏列表 → 隐藏有问题。仅隐藏红色问题标记，保留待测和可玩游戏。切换“全部游戏”可恢复显示。
+- Dolphin 虚拟 SD 卡回归已通过，真机等待验证。
 
 ### v0.8.6：四套原创主题
 

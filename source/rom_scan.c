@@ -4,6 +4,7 @@
 #include "title_initials.h"
 
 #include <dirent.h>
+#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -48,6 +49,78 @@ static bool make_absolute(char path[768], const char *root, const char *name) {
     return n > 0 && n < 768;
 }
 
+/* GBA compressed cartridges are accepted only below gba/. Do not
+ * route arbitrary ZIPs (especially arcade sets) to the cartridge emulator. */
+GbaArchive gba_archive_kind(const char *relative) {
+    if (!relative || strlen(relative) < 5 || fold(relative[0]) != 'g' ||
+        fold(relative[1]) != 'b' || fold(relative[2]) != 'a' || relative[3] != '/')
+        return GBA_ARCHIVE_NONE;
+    const char *ext = strrchr(relative, '.');
+    if (!ext) return GBA_ARCHIVE_NONE;
+    if (!compare_names(ext, ".zip")) return GBA_ARCHIVE_ZIP;
+    return GBA_ARCHIVE_NONE;
+}
+
+static uint16_t read_le16(const unsigned char *p) {
+    return (uint16_t)(p[0] | (uint16_t)p[1] << 8);
+}
+static uint32_t read_le32(const unsigned char *p) {
+    return read_le16(p) | (uint32_t)read_le16(p+2) << 16;
+}
+static bool read_at(FILE *f, long pos, void *buf, size_t n) {
+    return pos >= 0 && !fseek(f, pos, SEEK_SET) && fread(buf,1,n,f) == n;
+}
+
+/* One plain .gba member, stored or deflated, max 32 MiB. Read directory
+ * metadata only; no ROM decompression or persistent buffers in the frontend. */
+static bool gba_zip(FILE *f, long bytes) {
+    unsigned char end[22], central[46], local[30], name[512], localname[512];
+    if (bytes < 22 || !read_at(f, bytes-22, end, sizeof end)) return false;
+    long endpos = bytes-22;
+    if (memcmp(end, "PK\005\006", 4) || read_le16(end+20)) {
+        /* ZIP comments are uncommon; bound the fallback to the spec's 64 KiB. */
+        const size_t tail = (size_t)(bytes > 65557 ? 65557 : bytes);
+        unsigned char *buf = malloc(tail);
+        if (!buf) return false;
+        bool ok = false;
+        if (read_at(f, bytes-(long)tail, buf, tail))
+            for (long i=(long)tail-22; i>=0; --i)
+                if (!memcmp(buf+i,"PK\005\006",4) && (size_t)i+22+read_le16(buf+i+20)==tail) {
+                    memcpy(end,buf+i,22);endpos=bytes-(long)tail+i;ok=true;break;
+                }
+        free(buf);
+        if (!ok) return false;
+    }
+    if (read_le16(end+4) || read_le16(end+6) || read_le16(end+8)!=1 || read_le16(end+10)!=1)
+        return false;
+    const uint32_t dirsize=read_le32(end+12), diroff=read_le32(end+16);
+    if (dirsize<46 || (uint64_t)diroff+dirsize!=(uint64_t)endpos ||
+        !read_at(f,(long)diroff,central,sizeof central) || memcmp(central,"PK\001\002",4)) return false;
+    const unsigned flags=read_le16(central+8), method=read_le16(central+10);
+    const uint32_t packed=read_le32(central+20), raw=read_le32(central+24);
+    const unsigned n=read_le16(central+28), extra=read_le16(central+30), comment=read_le16(central+32);
+    if ((flags & 1u) || (method!=0 && method!=8) || !packed || !raw || raw>32u*1024u*1024u ||
+        (method==0 && packed!=raw) || n<5 || n>=sizeof name ||
+        46u+n+extra+comment!=dirsize || read_le16(central+34) || read_le32(central+42) ||
+        !read_at(f,(long)diroff+46,name,n) || memchr(name,0,n)) return false;
+    name[n]=0;
+    if (compare_names((char *)name+n-4,".gba")) return false;
+    if (!read_at(f,0,local,sizeof local) || memcmp(local,"PK\003\004",4) ||
+        read_le16(local+6)!=flags || read_le16(local+8)!=method || read_le16(local+26)!=n ||
+        !read_at(f,30,localname,n) || memcmp(name,localname,n)) return false;
+    return 30ull+n+read_le16(local+28)+packed<=diroff;
+}
+
+bool gba_archive_valid(const char *absolute, GbaArchive kind) {
+    FILE *f = fopen(absolute, "rb");
+    if (!f) return false;
+    long bytes = !fseek(f,0,SEEK_END) ? ftell(f) : -1;
+    bool ok = false;
+    if (kind == GBA_ARCHIVE_ZIP && bytes > 0) ok=gba_zip(f,bytes);
+    fclose(f);
+    return ok;
+}
+
 static const char *system_for(const char *path) {
     const EwConsole *extra=ew_console_for_path(path);
     if(extra)return extra->system;
@@ -55,7 +128,7 @@ static const char *system_for(const char *path) {
     if (!ext) return NULL;
     if (!compare_names(ext, ".nes")) return "FC";
     if (!compare_names(ext, ".sfc") || !compare_names(ext, ".smc")) return "SFC";
-    if (!compare_names(ext, ".gba")) return "GBA";
+    if (!compare_names(ext, ".gba") || gba_archive_kind(path)) return "GBA";
     return NULL;
 }
 
@@ -282,7 +355,7 @@ static bool collect(Scan *s, const char *folder, unsigned depth) {
     char absolute[768], relative[512];
     if (!make_absolute(absolute, s->root, folder)) return true;
     DIR *dir = opendir(absolute);
-    if (!dir) return true;
+    if (!dir) return false;
     ++s->dirs;
     bool ok = true;
     struct dirent *ent;
@@ -300,13 +373,19 @@ static bool collect(Scan *s, const char *folder, unsigned depth) {
         const int n = snprintf(relative, sizeof(relative), "%s%s%s", folder, *folder ? "/" : "", name);
         if (n <= 0 || (size_t)n >= sizeof(relative) || !make_absolute(absolute, s->root, relative)) continue;
         struct stat info;
-        if (stat(absolute, &info)) continue;
+        if (stat(absolute, &info)) {
+            if (errno == ENOENT || errno == ENOTDIR) continue;
+            ok = false;
+            break;
+        }
         if (S_ISDIR(info.st_mode)) {
             if (!collect(s, relative, depth + 1)) { ok = false; break; }
             continue;
         }
         if (!S_ISREG(info.st_mode) || info.st_size <= 0) continue;
         const char *system = system_for(relative);
+        const GbaArchive gba = gba_archive_kind(relative);
+        if (gba && !gba_archive_valid(absolute, gba)) continue;
         const char *ext = strrchr(name, '.');
         const VerifiedZip *entry = NULL;
         RomStatus status = ROM_NO_STATUS;
@@ -355,11 +434,56 @@ static bool collect(Scan *s, const char *folder, unsigned depth) {
     return ok;
 }
 
+/* The base catalogue is a title/metadata database, not proof a ROM exists.
+ * Filter only the working list; never rewrite the metadata database on disk. */
+static bool prune_missing(Catalog *catalog, const char *root, size_t *removed) {
+    DIR *dir = opendir(root);
+    if (!dir) return false;
+    closedir(dir);
+    if (!catalog->count) return true;
+    unsigned char *keep = malloc(catalog->count);
+    if (!keep) return false;
+    for (size_t i = 0; i < catalog->count; ++i) {
+        char path[768];
+        struct stat st;
+        keep[i] = 0;
+        if (!make_absolute(path, root, catalog->games[i].path)) {
+            free(keep);
+            return false;
+        }
+        if (!stat(path, &st)) {
+            keep[i] = S_ISREG(st.st_mode) && st.st_size > 0;
+            const GbaArchive gba = gba_archive_kind(catalog->games[i].path);
+            if (keep[i] && gba) keep[i] = gba_archive_valid(path, gba);
+        }
+        else if (errno != ENOENT && errno != ENOTDIR) {
+            free(keep);
+            return false;
+        }
+    }
+    size_t n = 0;
+    for (size_t i = 0; i < catalog->count; ++i)
+        if (keep[i]) catalog->games[n++] = catalog->games[i];
+    free(keep);
+    *removed = catalog->count - n;
+    catalog->count = n;
+    return true;
+}
+
 size_t rom_scan_merge_progress(Catalog *catalog, const char *rom_root, RomScanReport report) {
-    if (!catalog || !rom_root || !*rom_root || catalog->scan_text || catalog->count >= CATALOG_MAX)
+    RomScanProgress progress = {.current = -1};
+    if (!catalog || !rom_root || !*rom_root || catalog->scan_text ||
+        !prune_missing(catalog, rom_root, &progress.removed)) {
+        progress.failed = true;
+        if (report) report(&progress);
         return 0;
+    }
     const char **keys = catalog->count ? malloc(catalog->count * sizeof(*keys)) : NULL;
-    if (catalog->count && !keys) return 0;
+    if (catalog->count && !keys) {
+        progress.failed = true;
+        if (report) report(&progress);
+        return 0;
+    }
     for (size_t i = 0; i < catalog->count; ++i) {
         keys[i] = catalog->games[i].path;
         if (!strcmp(catalog->games[i].system, "PSIKYO") || !strcmp(catalog->games[i].system, "PGM") ||
@@ -380,7 +504,7 @@ size_t rom_scan_merge_progress(Catalog *catalog, const char *rom_root, RomScanRe
     if (catalog->count) qsort(keys, catalog->count, sizeof(*keys), compare_keys);
 
     Scan scan = { .root = rom_root, .keys = keys, .key_count = catalog->count,
-                  .limit = CATALOG_MAX - catalog->count, .progress = {.current = -1}, .report = report };
+                  .limit = CATALOG_MAX - catalog->count, .progress = progress, .report = report };
     if (report) report(&scan.progress);
     const bool collected = collect(&scan, "", 0);
     scan.progress.entries = scan.entries;
@@ -443,6 +567,45 @@ done:
     return added;
 }
 
+
+/* Only the selected regular game file, never an arbitrary metadata path,
+ * directory, companion ZIP, or shared BIOS. Wii FAT has no symbolic links. */
+RomDeleteResult rom_delete_file(const char *rom_root, const Game *game) {
+    if (!rom_root || !*rom_root || !game || !game->path || !*game->path)
+        return ROM_DELETE_BLOCKED;
+    const char *p = game->path;
+    while (*p) {
+        const char *start = p;
+        while (*p && *p != '/') {
+            if ((unsigned char)*p < 32 || (unsigned char)*p == 127 || *p == ':' || *p == '\\')
+                return ROM_DELETE_BLOCKED;
+            ++p;
+        }
+        if (p == start || *start == '.') return ROM_DELETE_BLOCKED;
+        if (*p && !*++p) return ROM_DELETE_BLOCKED;
+    }
+    const char *name = basename_of(game->path);
+    const char *ext = strrchr(name, '.');
+    if (!ext) return ROM_DELETE_BLOCKED;
+    const char *const reserved[] = {"pgm.zip", "pgm2.zip", "neogeo.zip", "neocd.zip", "qsound.zip", "qsound_hle.zip", "cchip.zip", "isgsm.zip", "skns.zip", "konamigx.zip", "decocass.zip", "stvbios.zip", "awbios.zip", "naomi.zip"};
+    for (size_t i = 0; i < ARRAY_COUNT(reserved); ++i)
+        if (!compare_names(name, reserved[i])) return ROM_DELETE_BLOCKED;
+    const char *console = system_for(game->path);
+    if (!(console && !strcmp(console, game->system)) &&
+        !((ew_arcade_system(game->system) || !strcmp(game->system, "PGM") ||
+           !strcmp(game->system, "PSIKYO")) && !compare_names(ext, ".zip")))
+        return ROM_DELETE_BLOCKED;
+    DIR *root = opendir(rom_root);
+    if (!root) return ROM_DELETE_ERROR;
+    closedir(root);
+    char absolute[768];
+    struct stat info;
+    if (!make_absolute(absolute, rom_root, game->path)) return ROM_DELETE_BLOCKED;
+    if (stat(absolute, &info))
+        return errno == ENOENT || errno == ENOTDIR ? ROM_DELETE_ABSENT : ROM_DELETE_ERROR;
+    if (!S_ISREG(info.st_mode)) return ROM_DELETE_BLOCKED;
+    return remove(absolute) == 0 ? ROM_DELETE_DONE : ROM_DELETE_ERROR;
+}
 
 size_t rom_scan_merge(Catalog *catalog, const char *rom_root) {
     return rom_scan_merge_progress(catalog, rom_root, NULL);

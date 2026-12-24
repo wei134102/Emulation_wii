@@ -19,7 +19,7 @@ class RomScanTest(unittest.TestCase):
             tmp = Path(scratch)
             roms = tmp / "roms"
             target = tmp / ("scan.exe" if os.name == "nt" else "scan")
-            candidates = ("gba/Mixed Case 42.GBA", "nes/known.nes", "nes/Another Game.nes",
+            candidates = ("gba/Mixed Case 42.GBA", "nes/known.NES", "nes/Another Game.nes", "snes/chinese.sfc",
                           "snes/Zelda 2.smc", "snes/zelda-1.SFC", "snes/wrong.gba",
                           "nes/deeper/nested.nes", "nes/deeper/mixed.SFC", "Root Game.nes")
             rejected = ("nes/game.zip", "gba/game.bin",

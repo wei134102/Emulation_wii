@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
+#include <sys/stat.h>
 #include <wchar.h>
 
 #include "catalog.h"
@@ -88,6 +89,9 @@
 #define SCAN_CACHE_PREV DATA_DIR "scan-cache.bak"
 #endif
 #define SCAN_CACHE_TEMP DATA_DIR "scan-cache.tmp"
+#define BASE_CATALOG DATA_DIR "catalog.tsv"
+#define BASE_TEMP DATA_DIR "catalog-delete.tmp"
+#define BASE_BACKUP DATA_DIR "catalog-delete.bak"
 #define TEXT_LIMIT (12u * 1024u * 1024u)
 #define FONT_LIMIT (16u * 1024u * 1024u)
 #define ROWS 6
@@ -196,6 +200,9 @@ static bool typing, details, fallback_warning, sample_mode;
 static Catalog catalogue;
 static ArcadeMarks arcade_marks;
 static bool mark_menu;
+static unsigned delete_stage, delete_choice;
+static char delete_path[512], delete_title[512];
+static const char *delete_note;
 static unsigned mark_choice;
 static const char *mark_note;
 static const RomStatus mark_choices[] = {ROM_NO_STATUS, ROM_UNVERIFIED, ROM_WII_OK, ROM_ISSUE};
@@ -207,8 +214,8 @@ static Diag debug_log;
 static bool sd_mounted, via_entry;
 static bool scan_menu, scan_auto = true;
 enum { SETTINGS_CLOSED, SETTINGS_INDEX, SETTINGS_THEME, SETTINGS_ABOUT, SETTINGS_INPUT, SETTINGS_MEDIA, SETTINGS_FILTER };
-enum { FILTER_ALL, FILTER_FAV, FILTER_RECENT, FILTER_PLAYABLE, FILTER_COUNT };
-static const char *const filter_names[FILTER_COUNT] = {"全部游戏", "我的收藏", "最近游玩", "仅看可玩"};
+enum { FILTER_ALL, FILTER_FAV, FILTER_RECENT, FILTER_PLAYABLE, FILTER_HIDE_ISSUE, FILTER_COUNT };
+static const char *const filter_names[FILTER_COUNT] = {"全部游戏", "我的收藏", "最近游玩", "仅看可玩", "隐藏有问题"};
 static unsigned view_filter, filter_row;
 static UserList favorites = {.limit = 500}, recent_list = {.limit = 30};
 static unsigned settings_view, settings_page, settings_row, theme_row;
@@ -609,7 +616,7 @@ static size_t scan_roms(Catalog *c) {
     const size_t added = rom_scan_merge_progress(c, ROM_ROOT, report_scan_progress);
     scan_running = false;
     char status[128];
-    snprintf(status, sizeof(status), "%zu new ROMs%s", added,
+    snprintf(status, sizeof(status), "%zu new ROMs, %zu removed%s", added, scan_counts.removed,
              scan_counts.failed ? " (failed)" : scan_counts.truncated ? " (limit)" : "");
     checkpoint("SCAN", status);
 #ifdef EW_UNIFIED_ARCADE
@@ -631,25 +638,29 @@ static size_t scan_roms(Catalog *c) {
     return added;
 }
 
-static bool preserve_list(const Catalog *c) {
-    FILE *f = fopen(SCAN_CACHE_TEMP, "wb");
+static bool preserve_catalog(const Catalog *c, const char *path, const char *temp, const char *backup, bool cache) {
+    FILE *f = fopen(temp, "wb");
     if (!f) return false;
-    const bool wrote = catalog_write_cache(f, c);
+    const bool wrote = cache ? catalog_write_cache(f, c) : catalog_write_base(f, c);
     const int closed = fclose(f);
     if (!wrote || closed) goto failed;
     /* FAT rename may not replace existing files. Keep the last good list on interruption. */
-    FILE *current = fopen(SCAN_CACHE, "rb");
+    FILE *current = fopen(path, "rb");
     const bool had_current = current != NULL;
     if (had_current) {
         fclose(current);
-        if (remove(SCAN_CACHE_PREV) && errno != ENOENT) goto failed;
-        if (rename(SCAN_CACHE, SCAN_CACHE_PREV)) goto failed;
+        if (remove(backup) && errno != ENOENT) goto failed;
+        if (rename(path, backup)) goto failed;
     }
-    if (!rename(SCAN_CACHE_TEMP, SCAN_CACHE)) return true;
-    if (had_current) (void)rename(SCAN_CACHE_PREV, SCAN_CACHE);
+    if (!rename(temp, path)) return true;
+    if (had_current) (void)rename(backup, path);
 failed:
-    (void)remove(SCAN_CACHE_TEMP);
+    (void)remove(temp);
     return false;
+}
+
+static bool preserve_list(const Catalog *c) {
+    return preserve_catalog(c, SCAN_CACHE, SCAN_CACHE_TEMP, SCAN_CACHE_PREV, true);
 }
 
 static bool read_cached_list(Catalog *c, const char *path) {
@@ -660,7 +671,7 @@ static bool read_cached_list(Catalog *c, const char *path) {
 
 static bool read_base_list(Catalog *c, bool *invalid) {
     size_t len;
-    char *text = (char *)read_asset(DATA_DIR "catalog.tsv", TEXT_LIMIT, &len);
+    char *text = (char *)read_asset(BASE_CATALOG, TEXT_LIMIT, &len);
     if (!text) { *invalid = false; return false; }
     const bool loaded = catalog_load(c, text);
     *invalid = !loaded;
@@ -706,8 +717,15 @@ static bool load_catalogue(void) {
         if (scan_auto && scan_root_ready()) {
             load_ui_font();
             (void)scan_roms(&catalogue);
-            loaded = loaded || catalogue.count;
-            if (loaded && !preserve_list(&catalogue)) checkpoint("SCAN", "cache write failed");
+            if (!scan_counts.failed) {
+                loaded = true; /* An empty scan is a valid library. */
+                if (!preserve_list(&catalogue)) checkpoint("SCAN", "cache write failed");
+            } else {
+                catalog_free(&catalogue);
+                loaded = read_cached_list(&catalogue, SCAN_CACHE) ||
+                         read_cached_list(&catalogue, SCAN_CACHE_PREV);
+                checkpoint("SCAN", "failed; kept previous list");
+            }
         } else if (!scan_auto && !cached) checkpoint("CATALOG", "automatic scan off; no saved list");
         if (loaded || !scan_auto) {
             load_ui_font();
@@ -1033,6 +1051,7 @@ static size_t apply_view_filter(size_t count) {
     for (size_t i = 0; i < count; ++i) {
         const Game *g = &catalogue.games[results[i]];
         const bool keep = view_filter == FILTER_FAV ? user_list_has(&favorites, g->path) :
+                          view_filter == FILTER_HIDE_ISSUE ? display_status(g) != ROM_ISSUE :
                           display_status(g) == ROM_WII_OK;
         if (keep) results[kept++] = results[i];
     }
@@ -1043,6 +1062,12 @@ static void refresh(void) {
     matches = apply_view_filter(catalog_search(&catalogue, query, systems[system_idx], results));
     selection = list_top = 0;
     details = false;
+}
+
+static void refresh_near(size_t old_selection) {
+    refresh();
+    selection = matches ? (old_selection < matches ? old_selection : matches - 1) : 0;
+    list_top = selection >= ROWS ? selection - ROWS + 1 : 0;
 }
 
 static void toggle_favorite(void) {
@@ -1345,8 +1370,8 @@ static const Emulator *emulator_for(const Game *g) {
          "目前仅支持 .nes 文件", "未找到 FCE Ultra GX", "FC preflight", "starting FC emulator"},
         {"SFC", SFC_BOOT_DOL, ".sfc", ".smc",
          "目前仅支持 .sfc / .smc", "未找到 Snes9x GX", "SFC preflight", "starting SFC emulator"},
-        {"GBA", GBA_BOOT_DOL, ".gba", NULL,
-         "目前仅支持 .gba 文件", "未找到 Visual Boy Advance GX", "GBA preflight", "starting GBA emulator"},
+        {"GBA", GBA_BOOT_DOL, ".gba", ".zip",
+         "支持 .gba / .zip", "未找到 Visual Boy Advance GX", "GBA preflight", "starting GBA emulator"},
         {"PGM", PGM_BOOT_DOL, ".zip", NULL,
          "街机只支持 .zip", "未找到 PGM 核心", "PGM preflight", "starting PGM core"},
         {"PSIKYO", PSIKYO_BOOT_DOL, ".zip", NULL,
@@ -1451,8 +1476,12 @@ static void launch_game(const Game *g) {
     }
     const char *ext = strrchr(g->path,'.');
     const EwConsole *extra=ew_console_for_system(g->system);
+    const bool gba_system = !strcmp(g->system, "GBA");
+    const GbaArchive gba = gba_system ? gba_archive_kind(g->path) : GBA_ARCHIVE_NONE;
+    const bool regular_format = ext && (!strcasecmp(ext,emu->ext) ||
+        (emu->alt_ext && !strcasecmp(ext,emu->alt_ext)));
     if (extra ? ew_console_for_path(g->path)!=extra :
-        (!ext || (strcasecmp(ext,emu->ext) && (!emu->alt_ext || strcasecmp(ext,emu->alt_ext))))) {
+        gba_system ? (!gba && (!ext || strcasecmp(ext, ".gba"))) : !regular_format) {
         launch_error = emu->format_error;
         checkpoint("LAUNCH_FAIL", "unsupported ROM extension");
         return;
@@ -1469,9 +1498,14 @@ static void launch_game(const Game *g) {
     }
     char folder[544];
     snprintf(folder,sizeof(folder),ROM_ROOT "%s",g->path);
+    if (gba && !gba_archive_valid(folder, gba)) {
+        launch_error = "压缩包无效，请检查 ROM";
+        checkpoint("LAUNCH_FAIL", "invalid GBA archive");
+        return;
+    }
     FILE *rom = fopen(folder,"rb");
     unsigned char header[4];
-    const bool zipped = is_arcade || (extra && ext && !strcasecmp(ext,".zip"));
+    const bool zipped = gba == GBA_ARCHIVE_ZIP || is_arcade || (extra && ext && !strcasecmp(ext,".zip"));
     const size_t read = rom ? fread(header, 1, zipped ? sizeof(header) : 1, rom) : 0;
     const bool found = read != 0;
     if (rom) fclose(rom);
@@ -1816,6 +1850,108 @@ static void scan_now(void) {
     checkpoint("SCAN_CACHE", saved ? "saved" : "write failed");
 }
 
+static void open_delete_game(const Game *g) {
+    if (!g || !sd_mounted || sample_mode || !safe_cover_path(g->path)) return;
+    snprintf(delete_path, sizeof(delete_path), "%s", g->path);
+    snprintf(delete_title, sizeof(delete_title), "%s", g->title);
+    delete_choice = 0;
+    delete_stage = 1;
+    delete_note = NULL;
+    checkpoint("DELETE", "first confirmation");
+}
+
+static void commit_delete_game(void) {
+    if (!matches || !sd_mounted || sample_mode ||
+        strcmp(catalogue.games[results[selection]].path, delete_path)) {
+        delete_note = "游戏已变更，取消删除";
+        goto result;
+    }
+    Catalog base = {0};
+    bool invalid = false;
+    const bool has_base = read_base_list(&base, &invalid);
+    struct stat st;
+    if (invalid || (!has_base && (!stat(BASE_CATALOG, &st) || errno != ENOENT))) {
+        delete_note = "目录清单读取失败，未删除";
+        goto result;
+    }
+    const RomDeleteResult outcome = rom_delete_file(ROM_ROOT, &catalogue.games[results[selection]]);
+    if (outcome != ROM_DELETE_DONE && outcome != ROM_DELETE_ABSENT) {
+        catalog_free(&base);
+        delete_note = "删除失败，原文件保留";
+        checkpoint("DELETE", "refused or file error");
+        goto result;
+    }
+    bool saved = true;
+    if (has_base && catalog_remove_path(&base, delete_path))
+        saved = preserve_catalog(&base, BASE_CATALOG, BASE_TEMP, BASE_BACKUP, false);
+    catalog_free(&base);
+    (void)catalog_remove_path(&catalogue, delete_path);
+    saved = preserve_list(&catalogue) && saved;
+    if (user_list_has(&favorites, delete_path))
+        saved = user_list_toggle(&favorites, delete_path, FAV_FILE, FAV_TEMP, FAV_BACKUP) && saved;
+    if (user_list_has(&recent_list, delete_path))
+        saved = user_list_toggle(&recent_list, delete_path, RECENT_FILE, RECENT_TEMP, RECENT_BACKUP) && saved;
+    if (arcade_marks_get(&arcade_marks, delete_path))
+        saved = arcade_marks_edit(&arcade_marks, delete_path, ROM_NO_STATUS, ARCADE_MARK_FILE, ARCADE_MARK_TEMP, ARCADE_MARK_BACKUP) && saved;
+    memset(title_layouts, 0, sizeof(title_layouts));
+    next_title_layout = 0;
+    detail_title_src = NULL;
+    reset_cover_cache();
+    marquee_title = NULL;
+    launch_error = NULL;
+    refresh_near(selection);
+    delete_note = saved ? "已删除游戏和对应记录" : "文件已删除，记录保存失败，请重新扫描";
+    checkpoint("DELETE", saved ? "ROM and lists updated" : "ROM removed; list write failed");
+result:
+    delete_stage = 3;
+}
+
+static void draw_delete_game(void) {
+    marquee_title = NULL;
+    GRRLIB_FillScreen(colors[BG]);
+    if (backdrop) draw_art(backdrop, 0, 0, 640, 480);
+    box(38, 55, 564, 370, colors[PANEL]);
+    label(54, 74, delete_stage == 1 ? "删除游戏  1 / 2" :
+          delete_stage == 2 ? "再次确认  2 / 2" : "删除结果", 26, colors[EDGE], 530);
+    title_label(54, 120, delete_title, 22, colors[LIGHT], 530);
+    const char *filename = strrchr(delete_path, '/');
+    char parent[512];
+    snprintf(parent, sizeof(parent), "%.*s", filename ? (int)(filename-delete_path) : 0, delete_path);
+    label(54, 158, parent, 16, colors[MUTED], 530);
+    label(54, 181, filename ? filename+1 : delete_path, 17, colors[LIGHT], 530);
+    if (delete_stage == 3) {
+        label(54, 243, delete_note, 19, colors[EDGE], 530);
+        label(54, 384, "A / B 返回", 17, colors[LIGHT], 530);
+    } else {
+        label(54, 215, delete_stage == 1 ? "仅删除选中 ROM，保留存档" :
+              "文件删除后无法恢复！", 18, 0xf6aa92ff, 530);
+        for (unsigned i = 0; i < 2; ++i) {
+            int y = 258 + 57*(int)i;
+            if (delete_choice == i) box(54, y, 532, 47, colors[FOCUS]);
+            label(66, y+10, i ? "确认删除" : "取消", 23, i ? 0xf6aa92ff : colors[LIGHT], 510);
+        }
+        label(54, 384, "上下 选择    A 确认    B 取消", 17, colors[LIGHT], 530);
+    }
+    GRRLIB_Render();
+    GX_DrawDone();
+}
+
+static void handle_delete_game(u32 b) {
+    if (delete_stage == 3) {
+        if (b & (KEY_A | KEY_B | KEY_HOME)) delete_stage = 0;
+    } else if (b & (KEY_B | KEY_HOME)) delete_stage = 0;
+    else if (b & KEY_UP) delete_choice = 0;
+    else if (b & KEY_DOWN) delete_choice = 1;
+    else if (b & KEY_A) {
+        if (!delete_choice) delete_stage = 0;
+        else if (delete_stage == 1) {
+            delete_stage = 2;
+            delete_choice = 0; /* Both confirmations default to cancel. */
+            checkpoint("DELETE", "second confirmation");
+        } else if (delete_stage == 2) commit_delete_game();
+    }
+}
+
 static void draw_arcade_marks(void) {
     marquee_title = NULL;
     GRRLIB_FillScreen(colors[BG]);
@@ -1864,6 +2000,7 @@ static void save_arcade_mark(void) {
     checkpoint("MARK", status == ROM_ISSUE ? "saved problem" :
         status == ROM_WII_OK ? "saved playable" : status == ROM_UNVERIFIED ? "saved pending" : "reset to automatic");
     mark_menu = false;
+    if (view_filter == FILTER_HIDE_ISSUE || view_filter == FILTER_PLAYABLE) refresh_near(selection);
 }
 
 enum { SET_THEME, SET_SCAN,
@@ -1989,7 +2126,7 @@ static void draw_settings(void) {
         label(48, 426, "任意按键测试    B / HOME 返回", 17, colors[LIGHT], 544);
     } else if (settings_view == SETTINGS_FILTER) {
         for (unsigned i = 0; i < FILTER_COUNT; ++i) {
-            int y = 116 + (int)i * 62;
+            int y = 104 + (int)i * 53;
             if (i == filter_row) { box(52, y, 536, 52, colors[FOCUS]); box(52, y, 4, 52, colors[EDGE]); }
             label(68, y + 12, filter_names[i], 23, colors[LIGHT], 260);
             if (i == view_filter) {
@@ -2000,7 +2137,7 @@ static void draw_settings(void) {
         }
         char line[96];
         snprintf(line, sizeof(line), "收藏 %u 款    最近 %u 款", (unsigned)favorites.count, (unsigned)recent_list.count);
-        label(62, 366, line, 16, colors[MUTED], 509);
+        label(62, 379, line, 16, colors[MUTED], 509);
         label(48, 426, "上下 选择    A 应用    B 返回", 17, colors[LIGHT], 544);
     } else if (settings_view == SETTINGS_MEDIA) {
         char line[160];
@@ -2124,6 +2261,7 @@ static void handle_settings(u32 b) {
 }
 
 static void draw(void) {
+    if (delete_stage) { draw_delete_game(); return; }
     if (mark_menu) { draw_arcade_marks(); return; }
     if (scan_menu) { draw_scan_settings(); return; }
 #ifdef EW_CHANNEL_SCAN_TEST
@@ -2364,9 +2502,11 @@ static void draw(void) {
             (emulator_for(g) ? "方向键 翻简介    A 启动    B 返回" : "方向键 翻简介    B 返回") : (emulator_for(g) ? "A 启动游戏    B 返回列表    HOME 退出" : "B 返回列表    HOME 退出"))
             : "上下 逐项    左右 翻页    A 资料    B 搜索    +/- 平台    HOME 退出";
         label(38, 434, help, 17, colors[LIGHT], 564);
-        if (details && arcade_editable(g)) {
-            snprintf(buf, sizeof(buf), "2 / Y 修改街机状态  %s", rom_status_label(display_status(g)));
-            label(38, 454, buf, 14, colors[EDGE], 330);
+        if (details && g) {
+            snprintf(buf, sizeof(buf), arcade_editable(g) ?
+                "1 / X 删除    2 / Y 状态 %s" : "1 / X 删除游戏",
+                rom_status_label(display_status(g)));
+            label(38, 454, buf, 14, colors[EDGE], 355);
         } else if (!details) {
             char note[96];
             snprintf(note, sizeof(note), "1 / X 收藏    列表：%s", filter_names[view_filter]);
@@ -2496,7 +2636,7 @@ int main(int argc, char **argv) {
         u32 b = input();
         if (!b) {
             bool need_draw = false;
-            if (cover_pending && matches && !details && !mark_menu && !scan_menu && !settings_view
+            if (cover_pending && matches && !details && !delete_stage && !mark_menu && !scan_menu && !settings_view
 #ifdef EW_CHANNEL_SCAN_TEST
                 && !channel_menu
 #endif
@@ -2508,6 +2648,11 @@ int main(int argc, char **argv) {
                 need_draw = true;
             if (need_draw) draw();
             else VIDEO_WaitVSync();
+            continue;
+        }
+        if (delete_stage) {
+            handle_delete_game(b);
+            draw();
             continue;
         }
         if (mark_menu) {
@@ -2562,7 +2707,9 @@ int main(int argc, char **argv) {
             if (b & KEY_B) {
                 details = false;
                 launch_error = NULL;
-            } else if ((b & KEY_DELETE) && matches && arcade_editable(&catalogue.games[results[selection]]))
+            } else if ((b & KEY_CLEAR) && matches)
+                open_delete_game(&catalogue.games[results[selection]]);
+            else if ((b & KEY_DELETE) && matches && arcade_editable(&catalogue.games[results[selection]]))
                 open_arcade_marks(&catalogue.games[results[selection]]);
             else if ((b & KEY_A) && matches) launch_game(&catalogue.games[results[selection]]);
             else if ((b & (KEY_DOWN | KEY_RIGHT)) && info_page + 1 < info_pages()) {

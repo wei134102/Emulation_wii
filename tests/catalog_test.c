@@ -62,6 +62,23 @@ int main(int argc, char **argv) {
     memcpy(cached, valid_cache, sizeof valid_cache);
     cached[9] = '2'; // header promises a second row
     assert(!catalog_load_cache(&catalog, cached));
+    const char two[] = CATALOG_MAGIC "\nPGM\tA\t\t\t\t\t\tpgm/a/kov.zip\nPGM\tB\t\t\t\t\t\tpgm/b/kov.zip\n";
+    text = malloc(sizeof two);
+    assert(text);
+    memcpy(text, two, sizeof two);
+    assert(catalog_load(&catalog, text));
+    assert(catalog_remove_path(&catalog, "pgm/A/KOV.zip") == 1);
+    assert(catalog.count == 1 && !strcmp(catalog.games[0].path, "pgm/b/kov.zip"));
+    assert(catalog_remove_path(&catalog, "pgm/b/kov.zip") == 1 && !catalog.count);
+    FILE *empty = tmpfile();
+    assert(empty && catalog_write_base(empty, &catalog));
+    rewind(empty);
+    text = calloc(sizeof CATALOG_MAGIC + 1, 1);
+    assert(text && fread(text, 1, sizeof CATALOG_MAGIC, empty) == sizeof CATALOG_MAGIC);
+    fclose(empty);
+    catalog_free(&catalog);
+    assert(catalog_load(&catalog, text) && !catalog.count);
+    catalog_free(&catalog);
     puts("Native catalogue/search and cached list integrity passed.");
     return 0;
 }
